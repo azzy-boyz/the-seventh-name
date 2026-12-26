@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en" data-v="@V@">
+<head>
+<meta charset="utf-8">
+<title>The Seventh Name</title>
+<meta name="description" content="An anime sword fighter. Kill the seven who destroyed your clan. Free to play on a phone or a computer.">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="theme-color" content="#0a050f"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black"><meta name="apple-mobile-web-app-title" content="Seventh Name">
+<script>window.offer=null;addEventListener("beforeinstallprompt",function(e){e.preventDefault();window.offer=e});
+// Very sharp phone screens would triple the work for a difference nobody can see
+(function(){var r=devicePixelRatio||1,t=navigator.maxTouchPoints>1,m=t?1.75:2;if(r>m)Object.defineProperty(window,"devicePixelRatio",{get:function(){return m}})})();</script>
+<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-180.png"><link rel="icon" href="icon-192.png">
+<meta property="og:type" content="website"><meta property="og:title" content="The Seventh Name"><meta property="og:description" content="An anime sword fighter you can play on a phone or a computer."><meta property="og:image" content="https://azzy-boyz.github.io/the-seventh-name/share.jpg">
+<style>
+html,body{margin:0;height:100%;background:#0a050f;color:#f6efe6;overflow:hidden;touch-action:none;font:600 17px/1.45 system-ui,sans-serif;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+#canvas{display:block;outline:none}
+#load{position:fixed;inset:0;background:#0a050f url(share.jpg) center/cover;display:flex;flex-direction:column;justify-content:flex-end;gap:14px;padding:28px max(28px,6vw);box-sizing:border-box;transition:opacity .5s}
+#load:before{content:"";position:absolute;inset:0;background:linear-gradient(#0a050f00 40%,#0a050fee)}
+#load>*{position:relative}
+#bar{height:8px;background:#f6efe633;transform:skewX(-20deg)}#bar i{display:block;height:100%;width:0;background:#e0203a}
+#row{display:flex;justify-content:space-between;align-items:center;gap:16px;min-height:48px}
+button{font:inherit;color:#fff;background:#b3172f;border:0;padding:12px 22px;min-height:48px;transform:skewX(-10deg);cursor:pointer}button:focus-visible{outline:3px solid #ffc94d}
+#how{position:fixed;inset:0;background:#0a050fd9;display:none;align-items:center;justify-content:center;padding:16px;z-index:5}
+#how>div{background:#1d1028;border-left:5px solid #e0203a;padding:20px 26px;max-width:460px;max-height:86vh;overflow:auto;box-sizing:border-box}
+#how h2{margin:0 0 8px;font-size:22px}#how ol{margin:0 0 16px;padding-left:22px}#how li{margin:6px 0}
+#turn{position:fixed;inset:0;background:#0a050f;display:none;align-items:center;justify-content:center;text-align:center;font-size:22px;padding:30px;z-index:4;flex-direction:column;gap:22px}
+#turn i{width:56px;height:96px;border:4px solid #f6efe6;border-radius:10px;animation:t 2.4s infinite}@keyframes t{0%,25%{transform:none}60%,100%{transform:rotate(-90deg)}}
+@media (orientation:portrait) and (pointer:coarse){#turn{display:flex}}
+</style>
+</head>
+<body>
+<canvas id="canvas" tabindex="0">This browser cannot show the game.</canvas>
+<div id="load"><div id="row"><span id="msg">Loading</span><button id="get" hidden>Download the app</button></div><div id="bar"><i></i></div></div>
+<div id="turn"><i></i><span>Turn your phone sideways to play</span><button id="get2" hidden>Download the app</button></div>
+<div id="how" role="dialog" aria-modal="true"><div><h2 id="hh">Put the game on your phone</h2><ol id="steps"></ol><button id="ok">Got it</button></div></div>
+<script src="@DIR@/index.js"></script>
+<script>
+(function(){
+var $=function(i){return document.getElementById(i)},UA=navigator.userAgent,ANDROID=/Android/.test(UA),IOS=/iPhone|iPad|iPod/.test(UA)||(/Mac/.test(UA)&&navigator.maxTouchPoints>1);
+var app=matchMedia("(display-mode: standalone), (display-mode: fullscreen)").matches||navigator.standalone;
+function steps(){
+ if(/Electron|Claude\/|GSA\/|FBAN|FBAV|Instagram|Snapchat|TikTok|musical_ly|; wv\)/.test(UA))return["This page is open inside another app, which cannot install games.","Copy this address: "+location.host+location.pathname,IOS?"Open it in Safari, then press Download the app again.":"Open it in Chrome, then press Download the app again."];
+ if(IOS)return["Tap the Share button, the square with an arrow pointing up. If you cannot see it, tap the three dots first.","Scroll down and tap Add to Home Screen.","Tap Add."];
+ if(/Firefox\//.test(UA)&&!ANDROID)return["Firefox cannot install this game.","Open this page in Chrome or Edge, then press Download the app again."];
+ if(ANDROID)return[/SamsungBrowser/.test(UA)?"Tap the menu with three lines.":"Tap the menu with three dots.","Tap Add to Home screen, or Install app.","Tap Install.","If you only see Open, you already have it. Look for it with your other apps."];
+ if(/Edg\//.test(UA))return["Click the three dots at the top right of Edge.","Choose More tools, then Apps, then Install this site as an app.","Click Install."];
+ if(/Chrome\//.test(UA))return["Click the three dots at the top right of Chrome.","Choose Cast, save, and share, then Install page as app.","Click Install."];
+ if(/Macintosh.*Safari/.test(UA))return["Open the File menu at the top of the screen.","Choose Add to Dock, then click Add."];
+ return["This browser cannot install the game.","Open this page in Chrome or Edge, then press Download the app again."];
+}
+function how(){$("hh").textContent=IOS||ANDROID?"Put the game on your phone":"Install the game";$("steps").replaceChildren.apply($("steps"),steps().map(function(t){var l=document.createElement("li");l.textContent=t;return l}));$("how").style.display="flex"}
+// Keep taps on the steps from also reaching the game underneath
+["touchstart","touchend","mousedown","mouseup","pointerdown"].forEach(function(n){$("how").addEventListener(n,function(e){e.stopPropagation()})});
+$("ok").onclick=function(){$("how").style.display="none";$("canvas").focus()};
+var busy=false;
+window.t7nCanInstall=function(){return!app};
+window.t7nInstall=async function(){if(busy)return;busy=true;try{for(var i=0;i<8&&!offer&&!IOS;i++)await new Promise(function(r){setTimeout(r,100)});if(offer){var a=offer;offer=null;await a.prompt()}else how()}catch(e){how()}busy=false};
+["get","get2"].forEach(function(i){$(i).hidden=!!app;$(i).onclick=window.t7nInstall});
+var cfg=@CONFIG@,bar=$("bar").firstChild,engine=new Engine(cfg);
+function fail(t){$("msg").textContent=t}
+var miss=Engine.getMissingFeatures({threads:false});
+if(miss.length){fail("This browser is missing something the game needs: "+miss.join(", "));return}
+engine.startGame({onProgress:function(c,t){if(t>0){var p=Math.min(100,c/t*100);bar.style.width=p+"%";fail(p<100?"Loading "+Math.floor(p)+"%":"Lighting the shrine")}}}).then(function(){
+ $("load").style.opacity=0;setTimeout(function(){$("load").remove()},500);$("canvas").focus();
+ if(navigator.serviceWorker)navigator.serviceWorker.register("sw.js").catch(function(){});
+},function(e){console.error(e);fail("The game could not start. Close other tabs and reload the page.")});
+// On Android, the first tap fills the screen and holds it sideways
+if(ANDROID)addEventListener("touchend",function f(){if($("how").style.display==="flex"||document.fullscreenElement)return;if(app)return;document.documentElement.requestFullscreen&&document.documentElement.requestFullscreen({navigationUI:"hide"}).then(function(){removeEventListener("touchend",f,true);return screen.orientation.lock("landscape")}).catch(function(){})},true);
+})();
+</script>
+</body>
+</html>
