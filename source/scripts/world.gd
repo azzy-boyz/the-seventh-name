@@ -1,29 +1,31 @@
 extends Node3D
 # The Kurogane shrine courtyard, built from code.
 const M = preload("res://scripts/meshlib.gd")
-var mat: ShaderMaterial
+var mat: ShaderMaterial; var line: ShaderMaterial; var props := []
 var noise: Texture2D
 var rng := RandomNumberGenerator.new()
 var snow: CPUParticles3D
 var hall_light: OmniLight3D
-var skym: ShaderMaterial; var env: Environment; var sun: DirectionalLight3D; var leaves: CPUParticles3D; var mistm: ShaderMaterial; var cool := 0.0; var win_col := "ffb060"; var burning := true; var gates := []
-const HOT := {"hor": Vector3(.62, .10, .13), "mid": Vector3(.20, .05, .18), "top": Vector3(.035, .025, .11), "glo": Vector3(.55, .20, .05), "halo": Vector3(.55, .10, .10), "ma": Vector3(1, .8, .62), "mb": Vector3(.93, .55, .42), "c1": Vector3(.30, .07, .17), "c2": Vector3(.13, .04, .14)}
+var skym: ShaderMaterial; var env: Environment; var sun: DirectionalLight3D; var leaves: CPUParticles3D; var mistm: ShaderMaterial; var cool := 0.0; var win_col := "ffb060"; var burning := true; var gates := []; var forest; var flies: CPUParticles3D
+const Forest = preload("res://scripts/forest.gd")
+const HOT := {"hor": Vector3(.30, .34, .20), "mid": Vector3(.05, .17, .17), "top": Vector3(.015, .05, .09), "glo": Vector3(.60, .26, .05), "halo": Vector3(.42, .40, .16), "ma": Vector3(1, .93, .70), "mb": Vector3(.92, .76, .48), "c1": Vector3(.07, .19, .18), "c2": Vector3(.03, .10, .12)}
+const FOG := Color(.13, .33, .27)
 const COLD := {"hor": Vector3(.10, .42, .52), "mid": Vector3(.04, .14, .30), "top": Vector3(.012, .03, .11), "glo": Vector3(.05, .22, .26), "halo": Vector3(.10, .32, .42), "ma": Vector3(.86, .97, 1), "mb": Vector3(.58, .80, .90), "c1": Vector3(.05, .18, .30), "c2": Vector3(.02, .07, .17)}
 static func path_x(z: float) -> float: return 7.0 * sin((z - 20.0) * PI / 80.0) if z > 20.0 and z < 180.0 else 0.0
 
 func _ready() -> void:
 	rng.seed = 7; noise = load("res://art/noise.png")
-	mat = ShaderMaterial.new(); mat.shader = load("res://shaders/toon.gdshader"); mat.set_shader_parameter("noise", noise); mat.set_shader_parameter("rim_amt", .3)
-	var o := ShaderMaterial.new(); o.shader = load("res://shaders/outline.gdshader"); o.set_shader_parameter("width", .006); mat.next_pass = o
+	mat = ShaderMaterial.new(); mat.shader = load("res://shaders/toon.gdshader"); mat.set_shader_parameter("noise", noise); mat.set_shader_parameter("rim_amt", .3); mat.set_shader_parameter("shade", Color(.46, .60, .66))
+	var o := ShaderMaterial.new(); o.shader = load("res://shaders/outline.gdshader"); o.set_shader_parameter("width", .006); mat.next_pass = o; line = o
 	var we := WorldEnvironment.new(); var e := Environment.new()
 	var sm := ShaderMaterial.new(); sm.shader = load("res://shaders/sky.gdshader"); sm.set_shader_parameter("noise", noise)
 	skym = sm; env = e
-	e.fog_enabled = true; e.fog_mode = Environment.FOG_MODE_DEPTH; e.fog_depth_begin = 26; e.fog_depth_end = 120; e.fog_density = .62; e.fog_sky_affect = 0.0; e.fog_light_color = Color(.42, .12, .25); e.fog_light_energy = 1.0
+	e.fog_enabled = true; e.fog_mode = Environment.FOG_MODE_DEPTH; e.fog_depth_begin = 16; e.fog_depth_end = 95; e.fog_density = .80; e.fog_sky_affect = 0.0; e.fog_light_color = FOG; e.fog_light_energy = 1.0
 	var sky := Sky.new(); sky.sky_material = sm; sky.radiance_size = Sky.RADIANCE_SIZE_32
 	e.background_mode = Environment.BG_SKY; e.sky = sky; e.ambient_light_source = Environment.AMBIENT_SOURCE_DISABLED; e.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
 	e.glow_enabled = true; e.glow_intensity = .55; e.glow_bloom = .02; e.glow_hdr_threshold = 1.0
 	we.environment = e; add_child(we)
-	sun = DirectionalLight3D.new(); sun.rotation_degrees = Vector3(-42, 152, 0); sun.light_color = Color("ffd9cf"); sun.light_energy = .95
+	sun = DirectionalLight3D.new(); sun.rotation_degrees = Vector3(-42, 152, 0); sun.light_color = Color("fff0cf"); sun.light_energy = .95
 	sun.shadow_enabled = true; sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL; sun.directional_shadow_max_distance = 34; sun.shadow_bias = .04; sun.shadow_normal_bias = 1.2
 	add_child(sun)
 	hall_light = OmniLight3D.new(); hall_light.position = Vector3(0, 5, -22); hall_light.omni_range = 20; hall_light.light_color = Color("ff7a2e"); hall_light.light_energy = 1.1; add_child(hall_light)
@@ -34,14 +36,16 @@ func _ready() -> void:
 	for a in [.35, .8, 1.35, 1.95, 2.45, 2.85, -.35, -.8, -1.35, -1.95, -2.45, -2.85]:
 		if absf(a) > 2.7: continue
 		_lantern(Vector3(sin(a) * 19.6, 0, cos(a) * 19.6))
-	for i in 13:
-		var a := lerpf(.32, TAU - .32, i / 12.0)
-		if cos(a) < -.72: continue
-		_tree(Vector3(sin(a), 0, cos(a)) * rng.randf_range(23.5, 28.5), rng.randf_range(.95, 1.45))
-	snow = _particles(260, Color(.95, .93, 1), .024, Vector3(16, 1, 16), Vector3(-.6, -1.6, .3), 7.0, 8.0)
+	forest = Forest.new(); add_child(forest); forest.setup(self)
+	snow = _particles(150, Color(.80, .95, .70, 1), .02, Vector3(16, 1, 16), Vector3(-.6, -1.6, .3), 7.0, 8.0)
 	add_child(snow)
 	leaves = _particles(90, Color(.85, .1, .2), .11, Vector3(15, 2, 15), Vector3(-1.1, -.9, .5), 8.0, 6.0); leaves.angular_velocity_min = -160; leaves.angular_velocity_max = 160; leaves.angle_max = 360; leaves.tangential_accel_min = -.6; leaves.tangential_accel_max = .6
 	var lm := QuadMesh.new(); lm.size = Vector2(.15, .085); var lmm := StandardMaterial3D.new(); lmm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; lmm.vertex_color_use_as_albedo = true; lmm.cull_mode = BaseMaterial3D.CULL_DISABLED; lm.material = lmm; leaves.mesh = lm; leaves.particle_flag_rotate_y = true; leaves.color = Color(.9, .12, .2); add_child(leaves)
+	flies = _particles(46, Color(1.6, 2.6, .5), .055, Vector3(13, 1.4, 13), Vector3(.25, .12, .2), 5.0, 1.6); flies.spread = 180; flies.tangential_accel_min = -.5; flies.tangential_accel_max = .5
+	var fg := GradientTexture2D.new(); fg.fill = GradientTexture2D.FILL_RADIAL; fg.fill_from = Vector2(.5, .5); fg.fill_to = Vector2(.5, 0); fg.gradient = Gradient.new(); fg.gradient.set_color(0, Color.WHITE); fg.gradient.set_color(1, Color(1, 1, 1, 0)); fg.gradient.add_point(.22, Color.WHITE); fg.gradient.add_point(.3, Color(1, 1, 1, .3))
+	var fm: StandardMaterial3D = flies.mesh.material; fm.albedo_texture = fg; fm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; fm.blend_mode = BaseMaterial3D.BLEND_MODE_ADD; (flies.mesh as QuadMesh).size = Vector2(.17, .17)
+	var fc := Curve.new(); for k in 9: fc.add_point(Vector2(k / 8.0, [0, 1, .15, 1, .5, .1, 1, .3, 0][k]))
+	flies.scale_amount_curve = fc; add_child(flies)
 	var em := _particles(70, Color(3, .8, .25), .035, Vector3(22, 1, 8), Vector3(.8, 2.2, 1.6), 6.0, .5); em.position = Vector3(0, 1, -20); add_child(em)
 
 func _particles(n: int, col: Color, size: float, ext: Vector3, dir: Vector3, life: float, y: float) -> CPUParticles3D:
@@ -54,7 +58,8 @@ func _particles(n: int, col: Color, size: float, ext: Vector3, dir: Vector3, lif
 	return p
 
 func _add(m, pos := Vector3.ZERO, ry := 0.0, s := 1.0) -> MeshInstance3D:
-	var i := MeshInstance3D.new(); i.mesh = m.commit(false); i.material_override = mat; i.position = pos; i.rotation.y = ry; i.scale = Vector3.ONE * s; add_child(i); return i
+	if m.v.is_empty(): return null
+	var i := MeshInstance3D.new(); i.mesh = m.commit(false); i.material_override = mat; i.position = pos; i.rotation.y = ry; i.scale = Vector3.ONE * s; add_child(i); props.append(i); return i
 
 func _b(m, p: Vector3, s: Vector3, c: String, rot := Vector3.ZERO, kind := 0.0, taper := 1.0, line := 1.0) -> void:
 	m.box(Transform3D(Basis.from_euler(rot), p), s, 0, Color(c), kind, line, taper)
@@ -161,9 +166,9 @@ func _mountains() -> void:
 	for i in 9: var a := lerpf(-1.2, 1.2, i / 8.0); spots.append([sin(a) * 74, 205 + cos(a) * rng.randf_range(68, 80), .5 if absf(a) < .5 else 1.0])
 	for q in spots:
 		var h: float = rng.randf_range(12, 27) * q[2]; var w := rng.randf_range(14, 23); var c := Vector3(q[0], -2, q[1]); var t := smoothstep(40.0, 150.0, q[1])
-		var col := Color("4b2c5c").lerp(Color("245070"), t)
+		var col := Color("1f4a48").lerp(Color("245070"), t)
 		m.loft([M.ring(c, w, w, 0), M.ring(c + Vector3(1, h * .55, 0), w * .46, w * .5, 0), M.ring(c + Vector3(.5, h * .74, 0), w * .26, w * .28, 0)], col, 7, 0.0, 0.0)
-		m.loft([M.ring(c + Vector3(.5, h * .72, 0), w * .28, w * .3, 0), M.ring(c + Vector3(0, h, 0), .4, .4, 0)], Color("8a6f9c").lerp(Color("9fd0dc"), t), 7, 0.0, 0.0)
+		m.loft([M.ring(c + Vector3(.5, h * .72, 0), w * .28, w * .3, 0), M.ring(c + Vector3(0, h, 0), .4, .4, 0)], Color("3f7a6c").lerp(Color("9fd0dc"), t), 7, 0.0, 0.0)
 	_add(m)
 
 # red gates, then bamboo, then the lake shore
@@ -176,10 +181,9 @@ func _road() -> void:
 		_add(m, Vector3(path_x(z), 0, z), tx)
 	for i in 5:
 		for k in [-1, 1]: var z := 30.0 + i * 7.0; _lantern(Vector3(path_x(z) + 4.9 * k, 0, z))
-	for i in 7: var z := 26.0 + i * 5.5; var k := 1 if i % 2 else -1; _tree(Vector3(path_x(z) + k * rng.randf_range(10, 16), 0, z), rng.randf_range(1.0, 1.5))
 	var bm := M.new(); var n := 0
-	for i in 230: # bamboo
-		var z := rng.randf_range(66, 178); var off := rng.randf_range(5.2, 24); var x := path_x(z) + off * (1 if i % 2 else -1); var ok := true
+	for i in 150: # bamboo
+		var z := rng.randf_range(66, 128); var off := rng.randf_range(5.2, 24); var x := path_x(z) + off * (1 if i % 2 else -1); var ok := true
 		for c in [60.0, 105.0, 150.0]: if Vector2(x - path_x(c), z - c).length() < 11.6: ok = false
 		if not ok: continue
 		_bamboo(bm, Vector3(x, 0, z)); n += 1
@@ -247,19 +251,21 @@ func _mist() -> void:
 		var g := MeshInstance3D.new(); var pm := PlaneMesh.new(); pm.size = Vector2(110, 330); g.mesh = pm; g.position = Vector3(0, y, 105); g.material_override = mistm; g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(g)
 
 func tick(dt: float, focus: Vector3) -> void:
-	snow.position = Vector3(focus.x, 8, focus.z); leaves.position = Vector3(focus.x, 6, focus.z)
+	snow.position = Vector3(focus.x, 8, focus.z); leaves.position = Vector3(focus.x, 6, focus.z); flies.position = Vector3(focus.x, 1.7, focus.z); forest.tick(focus)
 	hall_light.light_energy = 1.1 + .2 * sin(Time.get_ticks_msec() * .011) * sin(Time.get_ticks_msec() * .0047)
 	var t := smoothstep(35.0, 140.0, focus.z)
 	if absf(t - cool) < .002 and dt < 1.0: return
 	cool = t
 	for k in HOT: skym.set_shader_parameter(k, (HOT[k] as Vector3).lerp(COLD[k], t))
-	skym.set_shader_parameter("moon", Vector3(0, .34, -1) if t < .3 else Vector3(0, .36, 1)); skym.set_shader_parameter("aurora", smoothstep(.55, 1.0, t))
-	sun.light_color = Color("ffd9cf").lerp(Color("c8ecff"), t); sun.rotation_degrees = Vector3(-42, lerpf(152, 28, smoothstep(.2, .8, t)), 0)
-	env.fog_light_color = Color(.42, .12, .25).lerp(Color(.10, .34, .46), t); mistm.set_shader_parameter("col", Color("6a3a72").lerp(Color("8fd0e0"), t)); mistm.set_shader_parameter("amt", lerpf(.16, .30, t))
+	skym.set_shader_parameter("moon", Vector3(.42, .62, -1) if t < .3 else Vector3(0, .36, 1)); skym.set_shader_parameter("aurora", smoothstep(.55, 1.0, t))
+	sun.light_color = Color("fff0cf").lerp(Color("c8ecff"), t); sun.rotation_degrees = Vector3(-42, lerpf(152, 28, smoothstep(.2, .8, t)), 0)
+	env.fog_light_color = FOG.lerp(Color(.10, .34, .46), t); mistm.set_shader_parameter("col", Color("4f8f78").lerp(Color("8fd0e0"), t)); mistm.set_shader_parameter("amt", lerpf(.16, .30, t))
 	leaves.color = Color(.9, .12, .2).lerp(Color(.65, .95, 1), t)
-	var rim := Color(1, .45, .35).lerp(Color(.45, .85, 1), t); mat.set_shader_parameter("rim_col", rim)
+	var rim := Color(.75, 1, .55).lerp(Color(.45, .85, 1), t); mat.set_shader_parameter("rim_col", rim)
 
 func quality(high: bool, phone: bool) -> void:
+	mat.next_pass = line if high and not phone else null # phones keep ink lines on the fighters only
+	for i in props: i.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if high and not phone else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; i.visibility_range_end = 0.0 if not phone else 95.0
 	sun.shadow_enabled = high or not phone; snow.amount = 260 if high and not phone else 90; leaves.amount = 90 if high and not phone else 35
-	env.glow_enabled = high or not phone
+	env.glow_enabled = high or not phone; forest.quality(high, phone); flies.amount = 46 if not phone else 18
 	RenderingServer.directional_shadow_atlas_set_size(2048 if not phone else 1024, true)

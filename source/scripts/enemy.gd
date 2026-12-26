@@ -8,8 +8,9 @@ const KIND := {
 	"goro": {"hp": 2300, "sp": 3.4, "dmg": 20, "rng": 4.0, "wind": .7, "scale": 1.75, "rad": 1.05, "pts": 100},
 	"ninja": {"hp": 58, "sp": 6.4, "dmg": 11, "rng": 5.4, "wind": .5, "scale": .97, "rad": .42, "pts": 9},
 	"shield": {"hp": 70, "sp": 3.2, "dmg": 12, "rng": 2.3, "wind": .75, "scale": 1.08, "rad": .55, "pts": 11},
-	"shion": {"hp": 2700, "sp": 6.0, "dmg": 17, "rng": 3.0, "wind": .5, "scale": 1.06, "rad": .5, "pts": 120}}
+	"shion": {"hp": 2300, "sp": 6.0, "dmg": 15, "rng": 3.0, "wind": .5, "scale": 1.06, "rad": .5, "pts": 120}}
 const Cl = preload("res://scripts/cloth.gd")
+var landing := 0.0; var drop := false; var die_hold := .35; var react := false
 var juggle := 0.0; var frost := 0.0; var hidden_ := false; var elite := false; var shield_up := false; var cloths := []; var storm := []; var title := "Goro Iwakabe, the Iron Gate"; var step_ph := 0.0; var pvel := Vector3.ZERO; var vdir := Vector3.ZERO; var fan_n := 0
 var g; var rig; var kind := ""; var D: Dictionary
 var hp := 1.0; var max_hp := 1.0; var rad := .45; var dead := false
@@ -57,9 +58,15 @@ func tick(dt: float) -> void:
 	var dist := d.length(); var dir := d / maxf(dist, .001)
 	match state:
 		"spawn":
+			if drop: # falls out of the trees
+				_diss(maxf(0, 1.0 - st * 5.0)); vy -= 26 * dt; position.y = maxf(0, position.y + vy * dt)
+				if position.y <= 0: drop = false; vy = 0; _diss(0); enter("move"); cd = maxf(cd, .5); rig.play("land", 1.3, .05); landing = .38; g.fx.dust(position, Vector3.ZERO, 8); g.fx.ring(position, 1.6, Color(.6, .8, .65), .3); g.snd("thud", 1.2, -9)
+				rotation.y = facing; rig.tick(dt); return
 			_diss(maxf(0, 1.0 - st * 1.8))
 			if st > .6: _diss(0); enter("move")
-		"move": _move(dt, dist, dir)
+		"move":
+			if landing > 0: landing -= dt; vel = Vector3.ZERO
+			else: _move(dt, dist, dir)
 		"wind":
 			var track := st < windup - .18 and move != "dashcut"
 			if track: facing = lerp_angle(facing, atan2(-dir.x, -dir.z), 1.0 - exp(-dt * 9))
@@ -85,8 +92,8 @@ func tick(dt: float) -> void:
 		"dead":
 			position.y = maxf(0, position.y + vy * dt); vy -= 18 * dt; vel = vel.move_toward(Vector3.ZERO, dt * 7)
 			if position.y <= 0 and rig.clip == "fly": rig.play("lie", 1, .1)
-			if st > .35: _diss(minf(1.0, (st - .35) * 1.7))
-			if st > 1.0 and g.boss != self: queue_free(); g.enemies.erase(self); return
+			if st > die_hold: _diss(minf(1.0, (st - die_hold) * 1.7))
+			if st > die_hold + .65 and g.boss != self: queue_free(); g.enemies.erase(self); return
 	position += vel * dt
 	if not (state == "strike" and move == "slam"): var py := position.y; position = g.clamp_pos(position); position.y = py
 	var acc: Vector3 = (vel - pvel) / maxf(dt, .001); pvel = pvel.lerp(vel, 1.0 - exp(-dt * 14)); var la: Vector3 = acc * Basis(Vector3.UP, facing)
@@ -119,6 +126,7 @@ func _move(dt: float, dist: float, dir: Vector3) -> void:
 	if boss() and cd <= 0:
 		if dist > 7.5 or randf() < dt * .5: _wind("charge" if randf() < .5 else "slam"); return
 	if ready or boss():
+		if kind == "ashigaru" and cd <= 0 and dist > 3.0 and dist < 5.2 and randf() < dt * 2.2: _wind(""); return
 		if dist > want: v = dir * sp * (1.35 if token else 1.0)
 		elif cd <= 0: _wind(""); return
 		if kind == "archer" and dist < 16: _wind(""); return
@@ -136,19 +144,23 @@ func _go(dt: float, v: Vector3) -> void:
 	else: rig.play("shield" if shield_up else "idle", 1, .2, false)
 
 func _wind(m: String) -> void:
+	var from_far: bool = kind == "ashigaru" and g.pl.position.distance_to(position) > 2.9
 	enter("wind"); did = false; cued = false; move = m; windup = D.wind * (.8 if phase2 else 1.0)
-	if m == "": move = {"ashigaru": ["chop", "sweep"][randi() % 2], "spear": "thrust", "archer": "shoot", "brute": "pound", "goro": "swing", "ninja": "dashcut" if randf() < .65 else "kunai", "shield": "chop", "shion": "cross"}[kind]
+	if m == "": move = {"ashigaru": (["leap", "leap", "chop"] if from_far else ["chop", "sweep", "double", "double"]).pick_random(), "spear": "thrust" if randf() < .65 else "whirl", "archer": "shoot", "brute": "pound" if randf() < .6 else "swing", "goro": "swing", "ninja": ["dashcut", "dashcut", "kunai", "fkick"].pick_random(), "shield": "chop" if randf() < .5 or not shield_up else "bash", "shion": "cross"}[kind]
 	if m == "slam": windup = 1.0 if not phase2 else .8
 	if m == "charge": windup = .85
-	if move == "swing2": windup = .34
+	if move in ["swing2", "double2"]: windup = .34 if move == "swing2" else .26
 	if move == "dashcut":
 		windup = .5 if fan_n == 0 or kind == "ninja" else .3
 		vdir = (g.pl.position - position) * Vector3(1, 0, 1); vdir = vdir.normalized(); facing = atan2(-vdir.x, -vdir.z)
 		warn_fx = g.fx.lane(position, facing, 8.5 if boss() else 6.5, .8, windup + .06)
 	if move == "fan": windup = .5
+	if move == "leap": windup = .55; warn_fx = g.fx.lane(position, atan2(-(g.pl.position - position).x, -(g.pl.position - position).z), 4.6, .7, .6, Color(1, .4, .2))
+	if move == "fkick": windup = .45
+	if move == "whirl": warn_fx = g.fx.warn(position, 3.3, windup + .1)
 	if move == "cross": windup = .42
 	if move == "storm": windup = .5
-	rig.play({"dashcut": "th_wind", "kunai": "throw_wind", "fan": "throw_wind", "cross": "x_wind", "storm": "roar", "chop": "e_wind", "sweep": "sw_wind", "thrust": "th_wind", "shoot": "bow_wind", "pound": "e_wind", "swing": "sw_wind", "swing2": "sb_hit", "smash": "e_wind", "slam": "roar", "charge": "th_wind"}[move], 1.0 if move != "swing2" else .001, .15)
+	rig.play({"leap": "leap_wind", "double": "sw_wind", "double2": "sb_hit", "whirl": "sw_wind", "bash": "bash_wind", "fkick": "leap_wind", "dashcut": "th_wind", "kunai": "throw_wind", "fan": "throw_wind", "cross": "x_wind", "storm": "roar", "chop": "e_wind", "sweep": "sw_wind", "thrust": "th_wind", "shoot": "bow_wind", "pound": "e_wind", "swing": "sw_wind", "swing2": "sb_hit", "smash": "e_wind", "slam": "roar", "charge": "th_wind"}[move], 1.0 if not move in ["swing2", "double2"] else .001, .15)
 	if move == "pound": warn_fx = g.fx.warn(position + fwd() * 2.3, 2.9, windup + .1)
 	if move == "smash": windup = .6; warn_fx = g.fx.warn(position + fwd() * 3.0, 3.4, .7)
 	if move == "slam":
@@ -160,7 +172,12 @@ func _strike() -> void:
 	match move:
 		"chop", "pound", "smash": rig.play("e_hit", 1.0, .03)
 		"sweep", "swing": rig.play("sw_hit", 1.0, .03)
-		"swing2": rig.play("sb_hit", 1.0, .03)
+		"swing2", "double2": rig.play("sb_hit", 1.0, .03); if move == "double2": vel = fwd() * 6
+		"double": rig.play("sw_hit", 1.1, .03); vel = fwd() * 6
+		"whirl": rig.play("whirl_hit", 1.0, .03); vel = fwd() * 5
+		"bash": rig.play("bash_hit", 1.0, .03); vel = fwd() * 13; g.fx.dust(position, -fwd(), 5)
+		"leap": rig.play("leap_hit", 1.0, .03); target = position + fwd() * clampf(g.pl.position.distance_to(position) - .9, 1.0, 4.6); g.fx.dust(position, -fwd(), 5); g.snd("whoosh", 1.1, -8)
+		"fkick": rig.play("fkick_hit", 1.0, .03); vel = fwd() * 15; g.snd("whoosh", 1.3, -6)
 		"thrust": rig.play("th_hit", 1.0, .03); vel = fwd() * 9
 		"shoot": rig.play("bow_hit", 1.0, .03); g.arrow(rig.bone_world(7), (g.pl.position + Vector3(0, 1.0, 0)), dmg); did = true
 		"charge": rig.play("run", 1.4, .06); vel = fwd() * 17
@@ -195,6 +212,20 @@ func _striking(dt: float, dist: float, dir: Vector3) -> void:
 			if phase2: g.boss_wave(position, dmg * .8)
 		elif st > 1.25: _end(1.0)
 		return
+	if move == "leap":
+		if st < .4: var u := st / .4; position = g.clamp_pos(from.lerp(target, u)); position.y = sin(u * PI) * 1.7
+		elif not did:
+			did = true; position.y = 0; _hitp(2.2, 65); if state != "strike": return
+			g.fx.slash(chest(), facing, 1.5, 2.4, Color(.6, .55, 1), true, .2); g.fx.dust(position + fwd(), Vector3.ZERO, 6); g.snd("slash1", .7, -7)
+		elif st > .95: _end(randf_range(1.0, 2.0))
+		return
+	if move == "fkick":
+		position.y = maxf(0, sin(minf(st / .36, 1.0) * PI) * .55)
+		if not did and dist < 1.5: did = true; vel *= .2; g.fx.burst(g.pl.position + Vector3(0, 1.2, 0), 1.6, Color(.7, .95, 1), .15); g.pl.hurt(dmg, position, 11, self)
+		if state != "strike": return
+		if st > .34: vel = vel.move_toward(Vector3.ZERO, dt * 90)
+		if st > .7: position.y = 0; _end(randf_range(.9, 1.8))
+		return
 	if move == "dashcut":
 		if fmod(st, .06) < dt: g.fx.ghost(rig, Color(.3, .85, 1, .45), .3)
 		if not did and dist < 1.6: did = true; g.fx.slash(g.pl.position + Vector3(0, 1.1, 0), facing, randf_range(-.8, .8), 2.6, Color(.3, .85, 1), false, .2); g.pl.hurt(dmg, position, 8, self)
@@ -219,7 +250,7 @@ func _striking(dt: float, dist: float, dir: Vector3) -> void:
 				if Vector2(g.pl.position.x - q.p.x, g.pl.position.z - q.p.z).length() < 2.5: g.pl.hurt(dmg * .9, q.p, 5, self)
 		if not left: hidden_ = false; _diss(0); g.fx.dust(position, Vector3.ZERO, 12, Color(.6, .9, 1, .9)); _end(1.5)
 		return
-	vel = vel.move_toward(Vector3.ZERO, dt * (30 if move == "thrust" else 14))
+	vel = vel.move_toward(Vector3.ZERO, dt * (30 if move in ["thrust", "bash"] else 14))
 	if move in ["swing", "swing2"] and st < .1: vel = fwd() * 9
 	if not did and st > .07:
 		did = true
@@ -227,6 +258,11 @@ func _striking(dt: float, dist: float, dir: Vector3) -> void:
 		match move:
 			"chop": _hitp(2.5, 55); g.fx.slash(chest(), facing, 1.5, 2.2, Color(.6, .55, 1), true, .2); g.snd("slash1", .8, -8)
 			"sweep": _hitp(2.5, 85); g.fx.slash(chest(), facing, -.1, 2.3, Color(.6, .55, 1), false, .2); g.snd("slash0", .8, -8)
+			"double", "double2": _hitp(2.5, 80, .75); g.fx.slash(chest(), facing, -.1 if move == "double" else .25, 2.3, Color(.6, .55, 1), move == "double2", .2); g.snd("slash0", .95, -8)
+			"whirl":
+				_hitp(3.4, 180); for k in 2: g.fx.slash(chest(), facing + PI * k, 0, 3.3, Color(.5, .9, 1), false, .26)
+				g.snd("slash0", .7, -6)
+			"bash": _hitp(2.3, 60, .8, 13); g.fx.burst(chest() + fwd() * .8, 2.0, Color(1, .85, .5), .15); g.snd("clang", .7, -4)
 			"cross":
 				_hitp(3.3, 80); for k in 2: g.fx.slash(chest(), facing, .7 - 1.4 * k, 3.1, Color(.3, .85, 1), k == 0, .24)
 				g.snd("slash2", 1.1)
@@ -239,13 +275,15 @@ func _striking(dt: float, dist: float, dir: Vector3) -> void:
 	if state != "strike": return
 	if move == "cross" and st > .34 and phase2 and chain % 2 == 0: chain += 1; _wind("dashcut"); return
 	if move == "swing" and st > .3: _wind("swing2"); return
-	if move == "swing2" and st > .32 and (phase2 or chain % 2 == 0): chain += 1; _wind("smash"); return
+	if move == "double" and st > .26: _wind("double2"); return
+	if move == "swing2" and st > .32 and boss() and (phase2 or chain % 2 == 0): chain += 1; _wind("smash"); return
 	if st > .7: _end(randf_range(.8, 1.9) if not boss() else (.55 if phase2 else 1.0))
 
 func _end(c: float) -> void:
 	enter("move"); cd = c; release(); warn_fx = null; chain += 1; g.give_token(self)
 
 func _cancel() -> void:
+	if state == "strike" and move in ["leap", "fkick"]: position.y = 0
 	if warn_fx and warn_fx in g.fx.live: warn_fx.t = warn_fx.life
 	warn_fx = null; release(); g.give_token(self); cd = randf_range(.7, 1.5)
 
@@ -281,12 +319,15 @@ func damage(d: float, dir: Vector3, kb: float, launch: float, big: bool, col := 
 	_cancel(); vel = dir * kb
 	if launch > 0 or state == "air":
 		enter("air"); vy = launch if launch > 0 else (3.2 if juggle <= 0 else 1.0); rig.play("fly", 1, .06); vel = dir * minf(kb, 2.5)
-	elif state != "down": enter("stagger"); rig.play("hurt", 1.0, .02)
+	elif state != "down": enter("stagger"); position.y = 0; var side := dir.dot(fwd().cross(Vector3.UP)); react = not react; rig.play("hurt_low" if big else ("hurt_l" if react else "hurt_r") if absf(side) < .5 else ("hurt_l" if side > 0 else "hurt_r"), 1.0, .02)
 
 func _die(dir: Vector3, kb: float) -> void:
 	dead = true; _cancel(); hp = 0
 	if boss():
 		hidden_ = false; _diss(0); vel = Vector3.ZERO; position.y = 0; enter("bossdead"); rig.play("kneel", .7, .1); g.boss_died(self); return
-	enter("dead"); vel = dir * maxf(kb * 1.5, 6.0); vy = 4.5; position.y = maxf(position.y, .05); rig.play("fly", 1, .05)
-	if kind == "brute": vel *= .4; vy = 1.0
+	enter("dead"); vel = dir * maxf(kb * 1.5, 6.0); vy = 4.5; var hi := position.y > .4; position.y = maxf(position.y, .05); var how: String = "fly" if hi else ["fly", "die_spin", "die_flip", "die_knee"].pick_random()
+	if kind == "brute": how = "die_knee"
+	if how == "die_knee": vy = 0; vel *= .25; die_hold = .95
+	elif how != "fly": vy = 2.6; vel *= .7; die_hold = .6
+	rig.play(how, 1, .05)
 	g.killed(self)

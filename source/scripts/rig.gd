@@ -16,7 +16,8 @@ var from_q := []
 var from_p := Vector3.ZERO
 var cur_q := []
 var cur_p := Vector3.ZERO
-var spin := 0.0
+var spin := 0.0; var from_spin := 0.0
+var tumble := 0.0; var from_tumble := 0.0 # degrees around the hips, + is backwards
 var phase := 0.0
 var run_amt := 1.0
 var lean := 0.0
@@ -59,7 +60,7 @@ func setup(k: String) -> void:
 func play(name_: String, spd := 1.0, bl := 0.1, restart := true) -> void:
 	if not restart and clip == name_:
 		speed = spd; return
-	from_q = cur_q.duplicate(); from_p = cur_p
+	from_q = cur_q.duplicate(); from_p = cur_p; from_spin = wrapf(spin, -180, 180); from_tumble = wrapf(tumble, -180, 180)
 	clip = name_; t = 0.0; speed = spd; blend = bl; bt = 0.0
 
 func length() -> float:
@@ -85,7 +86,7 @@ func _eval(dt: float) -> void:
 	var q := []
 	q.resize(17)
 	var p := Vector3.ZERO
-	var sp := 0.0
+	var sp := 0.0; var tu := 0.0
 	if clip == "run" or clip == "march":
 		phase += dt * speed * TAU
 		var pose := _run(phase) if clip == "run" else _march(phase)
@@ -110,12 +111,12 @@ func _eval(dt: float) -> void:
 		else:
 			for k in 17: q[k] = _pq(a[1], k).slerp(_pq(b[1], k), f)
 		p = (a[1].get("pos", Vector3.ZERO) as Vector3).lerp(b[1].get("pos", Vector3.ZERO), f)
-		sp = lerpf(a[1].get("spin", 0.0), b[1].get("spin", 0.0), f)
+		sp = lerpf(a[1].get("spin", 0.0), b[1].get("spin", 0.0), f); tu = lerpf(a[1].get("tumble", 0.0), b[1].get("tumble", 0.0), f)
 	var w := clampf(bt / maxf(blend, .001), 0.0, 1.0)
 	w = w * w * (3 - 2 * w)
 	for i in 17: cur_q[i] = from_q[i].slerp(q[i], w)
 	cur_p = from_p.lerp(p, w)
-	spin = sp
+	spin = lerpf(from_spin, sp, w); tumble = lerpf(from_tumble, tu, w)
 
 func _pq(pose: Dictionary, i: int) -> Quaternion:
 	var e = pose.get(C.NAMES[i])
@@ -131,6 +132,9 @@ func _apply() -> void:
 	sk.set_bone_pose_position(0, C.POS[0] + cur_p)
 	sk.rotation.y = deg_to_rad(spin)
 	sk.rotation.z = lean
+	sk.position = Vector3.ZERO
+	if absf(tumble) > .1: # flips turn around the hips, not the feet
+		var c: Vector3 = C.POS[0] + cur_p; var b := Basis(Vector3.UP, deg_to_rad(spin)) * Basis(Vector3.RIGHT, deg_to_rad(tumble)); sk.basis = b; sk.position = c - b * c
 
 # arms-back sprint
 static func _run(f: float) -> Dictionary:
@@ -245,3 +249,56 @@ static func _make_clips() -> void:
 	CLIPS["lie"][1][1] = CLIPS["lie"][0][1]
 	CLIPS["getup"] = [[0.0, CLIPS["lie"][0][1]], [.45, kn], [.8, guard]]
 	CLIPS["roar"] = [[0.0, guard], [.3, _mix(guard, {"pos": V.call(0, -.2, 0), "spine": [-24, 0, 0], "chest": [-20, 0, 0], "uaR": [40, 30, 0], "uaL": [40, -30, 0]})], [.6, _mix(guard, {"hips": [4, 0, 0], "spine": [14, 0, 0], "chest": [16, 0, 0], "head": [20, 0, 0], "uaR": [30, -30, 70], "faR": [50, 0, 0], "uaL": [30, 30, -70], "faL": [50, 0, 0]})], [1.5, _mix(guard, {"hips": [4, 0, 0], "spine": [16, 0, 0], "chest": [18, 0, 0], "head": [24, 0, 0], "uaR": [30, -30, 74], "faR": [50, 0, 0], "uaL": [30, 30, -74], "faL": [50, 0, 0]})], [1.9, guard]]
+	_more_clips(guard, guard2, lungeL, lungeR, {"a1w": a1w, "a1s": a1s, "a1f": a1f, "a2w": a2w, "a2s": a2s, "a2f": a2f, "a3w": a3w, "a3s": a3s, "a4w": a4w, "a4s": a4s, "h0": h0, "h1": h1, "s0": s0, "u0": u0, "hu": hu, "kn": kn, "f0": f0, "f1": f1, "lie": CLIPS["lie"][0][1]})
+
+static func _more_clips(guard: Dictionary, guard2: Dictionary, lungeL: Dictionary, lungeR: Dictionary, k: Dictionary) -> void:
+	# ---- second sword string: rising backhand, lunge, heel kick, somersault cut
+	var b1w := _mix(guard, {"pos": Vector3(0, -.34, .03), "hips": [-10, 34, 0], "spine": [-18, 14, 0], "chest": [-12, 26, 0], "head": [26, -58, 0], "uaR": [34, 74, 0], "faR": [44, 0, 0], "haR": [-96, 0, 0], "uaL": [-34, 0, -30], "faL": [40, 0, 0], "thR": [78, 0, 6], "shR": [-92, 0, 0], "thL": [-14, 0, -8], "shL": [-62, 0, 0]})
+	var b1s := _mix(lungeR, {"pos": Vector3(0, -.08, -.1), "hips": [4, -24, 0], "spine": [8, -14, 0], "chest": [12, -26, 0], "head": [-4, 52, 0], "uaR": [138, -44, 0], "faR": [6, 0, 0], "haR": [-72, 0, 0], "uaL": [-36, 0, -54], "faL": [20, 0, 0]})
+	CLIPS["b1"] = [[0.0, guard], [.07, b1w], [.15, _mix(b1s, {"ease": .4})], [.28, _mix(b1s, {"chest": [16, -36, 0], "uaR": [156, -62, 0]})], [.5, guard]]
+	var b2w := _mix(k.f0, {"pos": Vector3(0, -.24, .14), "hips": [0, -60, 0], "chest": [0, -22, 0], "head": [6, 78, 0], "uaR": [58, -30, 14], "faR": [112, 0, 0], "haR": [-54, 0, 0], "uaL": [84, 20, 0], "faL": [6, 0, 0], "thR": [30, 0, 8], "shR": [-70, 0, 0]})
+	var b2s := _mix(k.f1, {"pos": Vector3(0, -.36, -.26), "hips": [-16, 24, 0], "spine": [-12, 12, 0], "chest": [-4, 18, 0], "head": [22, -48, 0], "uaR": [88, 12, 0], "uaL": [-54, 0, -30], "thL": [90, 0, -4], "shL": [-84, 0, 0], "thR": [-52, 0, 6], "shR": [-6, 0, 0]})
+	CLIPS["b2"] = [[0.0, b1s], [.08, b2w], [.15, _mix(b2s, {"ease": .3})], [.32, b2s], [.52, guard]]
+	var kick := {"pos": Vector3(0, .1, -.04), "hips": [24, 0, -8], "spine": [16, 0, 0], "chest": [12, 0, 0], "head": [-14, 0, 0], "uaR": [-40, 0, 58], "faR": [30, 0, 0], "haR": [-110, 0, 0], "uaL": [40, 0, -70], "faL": [60, 0, 0], "thR": [104, 0, 4], "shR": [-4, 0, 0], "ftR": [22, 0, 0], "thL": [-26, 0, -4], "shL": [-16, 0, 0], "ftL": [-24, 0, 0]}
+	var chamber := _mix(kick, {"thR": [96, 0, 10], "shR": [-124, 0, 0], "hips": [4, 0, 0], "pos": Vector3(0, .02, 0)})
+	CLIPS["b3"] = [[0.0, b2s], [.09, _mix(chamber, {"spin": 170.0})], [.18, _mix(kick, {"spin": 352.0, "ease": .5})], [.29, _mix(kick, {"spin": 372.0})], [.42, _mix(k.a1w, {"spin": 368.0})], [.62, _mix(guard, {"spin": 360.0})]]
+	var ball := {"hips": [-30, 0, 0], "spine": [-26, 0, 0], "chest": [-20, 0, 0], "head": [-10, 0, 0], "thL": [112, 0, -4], "shL": [-128, 0, 0], "thR": [104, 0, 4], "shR": [-122, 0, 0]}
+	var over := _mix(k.a3w, ball)
+	CLIPS["b4"] = [[0.0, _mix(k.h0, {})], [.1, _mix(over, {"pos": Vector3(0, .75, 0), "tumble": -110.0})], [.23, _mix(over, {"pos": Vector3(0, .95, 0), "tumble": -290.0})], [.31, _mix(k.a3s, {"pos": Vector3(0, -.42, -.12), "tumble": -360.0, "ease": 2.0})], [.56, _mix(k.a3s, {"pos": Vector3(0, -.42, -.12), "tumble": -360.0})], [.84, _mix(guard, {"tumble": -360.0})]]
+	# ---- cut straight out of a dodge
+	var sl := _mix(lungeL, {"pos": Vector3(0, -.5, -.1), "hips": [-24, 34, 0], "spine": [-16, 12, 0], "chest": [-6, 22, 0], "head": [30, -56, 0], "uaR": [66, 52, 0], "faR": [8, 0, 0], "haR": [-84, 0, 0], "uaL": [-46, 0, -40], "faL": [14, 0, 0], "thL": [108, 0, -8], "shL": [-112, 0, 0], "thR": [-36, 0, 14], "shR": [-14, 0, 0]})
+	CLIPS["rush"] = [[0.0, _mix(k.u0, {"pos": Vector3(0, -.4, 0)})], [.1, _mix(sl, {"ease": .3})], [.34, sl], [.58, guard]]
+	# ---- executions
+	var away := _mix(k.a2f, {"pos": Vector3(0, -.4, -.1), "hips": [-14, -30, 0], "head": [18, 40, 0]})
+	var flick := _mix(guard, {"pos": Vector3(0, -.04, 0), "hips": [0, -8, 0], "chest": [4, -12, 0], "head": [10, 6, 0], "uaR": [18, -8, 62], "faR": [4, 0, 0], "haR": [-70, 0, 0], "uaL": [4, 0, -14], "faL": [20, 0, 0], "thL": [8, 0, -8], "shL": [-8, 0, 0], "thR": [-6, 0, 10], "shR": [-8, 0, 0]})
+	var raise := _mix(flick, {"uaR": [96, 28, 0], "faR": [70, 0, 0], "haR": [-30, 0, 0], "chest": [4, 10, 0]})
+	CLIPS["exec1"] = [[0.0, guard], [.16, k.u0], [.24, _mix(k.a2s, {"ease": .3})], [.36, away], [.74, away], [.92, raise], [1.02, _mix(flick, {"ease": .4})], [1.2, flick], [1.4, guard]]
+	var stomp := _mix(kick, {"pos": Vector3(0, .5, -.1), "thR": [92, 0, 0], "thL": [30, 0, 0], "shL": [-110, 0, 0]})
+	CLIPS["exec2"] = [[0.0, k.h0], [.13, _mix(stomp, {"shR": [-90, 0, 0]})], [.2, _mix(stomp, {"ease": .4})], [.34, _mix(over, {"pos": Vector3(0, 1.25, .1), "tumble": 180.0})], [.5, _mix(k.s0, {"pos": Vector3(0, 1.1, 0), "tumble": 360.0})], [.62, _mix(k.a3s, {"pos": Vector3(0, -.42, -.12), "tumble": 360.0, "ease": 2.2})], [.95, _mix(k.a3s, {"pos": Vector3(0, -.42, -.12), "tumble": 360.0})], [1.25, _mix(guard, {"tumble": 360.0})]]
+	CLIPS["chiburi"] = [[0.0, guard], [.2, raise], [.32, _mix(flick, {"ease": .35})], [.85, flick], [1.1, _mix(k.u0, {"pos": Vector3(0, -.06, 0), "spine": [-4, -6, 0], "hips": [0, -20, 0], "thL": [20, 10, 0], "shL": [-24, 0, 0], "thR": [-8, 0, 8], "shR": [-14, 0, 0], "head": [14, 26, 0]})], [1.6, guard]]
+	CLIPS["flourish"] = [[0.0, guard], [.3, raise], [.5, _mix(flick, {"uaR": [60, -40, 40], "haR": [-200, 0, 0]})], [.7, _mix(flick, {"uaR": [20, -8, 50], "haR": [-300, 0, 0]})], [.95, _mix(flick, {"uaR": [40, 0, 24], "haR": [-430, 0, 0]})], [1.4, _mix(guard, {"haR": [-412, 0, 0]})]]
+	# ---- dodges by direction
+	CLIPS["roll_f"] = [[0.0, _mix(ball, {"pos": Vector3(0, -.3, 0)})], [.09, _mix(ball, {"pos": Vector3(0, -.42, 0), "tumble": -130.0, "uaR": [70, 0, 10], "faR": [80, 0, 0], "uaL": [70, 0, -10], "faL": [80, 0, 0]})], [.2, _mix(ball, {"pos": Vector3(0, -.42, 0), "tumble": -300.0, "uaR": [50, 0, 14], "faR": [80, 0, 0], "uaL": [60, 0, -10], "faL": [80, 0, 0]})], [.29, _mix(guard, {"pos": Vector3(0, -.3, 0), "tumble": -360.0, "thL": [80, 0, 0], "shL": [-96, 0, 0]})], [.45, _mix(guard, {"tumble": -360.0})]]
+	var arch := {"hips": [18, 0, 0], "spine": [22, 0, 0], "chest": [20, 0, 0], "head": [24, 0, 0], "uaR": [170, 0, 14], "faR": [6, 0, 0], "haR": [-150, 0, 0], "uaL": [172, 0, -14], "faL": [4, 0, 0], "thL": [10, 0, -6], "shL": [-24, 0, 0], "thR": [-14, 0, 6], "shR": [-40, 0, 0]}
+	CLIPS["flip_b"] = [[0.0, _mix(guard, {"pos": Vector3(0, -.3, 0)})], [.07, _mix(arch, {"pos": Vector3(0, .15, 0), "tumble": 70.0})], [.17, _mix(arch, {"pos": Vector3(0, .5, 0), "tumble": 200.0})], [.29, _mix(guard, {"pos": Vector3(0, -.28, 0), "tumble": 360.0})], [.45, _mix(guard, {"tumble": 360.0})]]
+	var whirl := _mix(guard, {"pos": Vector3(0, -.26, 0), "hips": [-12, 0, 0], "spine": [-10, 0, 0], "uaR": [40, 0, 74], "faR": [10, 0, 0], "haR": [-90, 0, 0], "uaL": [40, 0, -70], "faL": [20, 0, 0], "thL": [50, 0, -10], "shL": [-80, 0, 0], "thR": [-10, 0, 20], "shR": [-40, 0, 0]})
+	CLIPS["spin_l"] = [[0.0, _mix(whirl, {"spin": 0.0})], [.15, _mix(whirl, {"spin": 210.0, "pos": Vector3(0, .02, 0)})], [.29, _mix(whirl, {"spin": 360.0})], [.45, _mix(guard, {"spin": 360.0})]]
+	CLIPS["spin_r"] = [[0.0, _mix(whirl, {"spin": 0.0})], [.15, _mix(whirl, {"spin": -210.0, "pos": Vector3(0, .02, 0)})], [.29, _mix(whirl, {"spin": -360.0})], [.45, _mix(guard, {"spin": -360.0})]]
+	# ---- enemies: new attacks
+	CLIPS["leap_wind"] = [[0.0, guard], [.22, _mix(k.h0, {"uaR": [-20, -20, 20]})], [3.0, _mix(k.h0, {"uaR": [-20, -20, 20]})]]
+	CLIPS["leap_hit"] = [[0.0, k.h0], [.16, _mix(k.s0, {"pos": Vector3(0, .2, 0)})], [.36, _mix(k.s0, {"pos": Vector3(0, .2, 0)})], [.44, _mix(k.a3s, {"ease": 2.0})], [.72, k.a3s], [1.0, guard]]
+	CLIPS["whirl_hit"] = [[0.0, k.a1w], [.12, _mix(k.a4s, {"spin": 190.0, "pos": Vector3(0, -.1, 0)})], [.3, _mix(k.a4s, {"spin": 560.0, "pos": Vector3(0, -.1, 0)})], [.45, _mix(k.a1f, {"spin": 720.0})], [.8, _mix(guard, {"spin": 720.0})]]
+	var bash0 := _mix(guard, {"pos": Vector3(0, -.24, .1), "hips": [-6, 34, 0], "chest": [-4, 16, 0], "head": [10, -44, 0], "uaL": [16, -40, 0], "faL": [104, 0, 0], "haL": [-110, 24, 0], "uaR": [-20, 0, 30]})
+	var bash1 := _mix(lungeL, {"pos": Vector3(0, -.24, -.16), "hips": [-14, -22, 0], "chest": [-6, -18, 0], "head": [16, 34, 0], "uaL": [84, -8, 0], "faL": [22, 0, 0], "haL": [-100, 10, 0], "uaR": [-40, 0, 40], "faR": [20, 0, 0], "haR": [-90, 0, 0]})
+	CLIPS["bash_wind"] = [[0.0, guard], [.25, bash0], [3.0, bash0]]
+	CLIPS["bash_hit"] = [[0.0, bash0], [.09, _mix(bash1, {"ease": .4})], [.4, bash1], [.75, guard]]
+	CLIPS["fkick_hit"] = [[0.0, chamber], [.08, _mix(kick, {"hips": [44, 0, 0], "ease": .4})], [.34, _mix(kick, {"hips": [44, 0, 0]})], [.5, _mix(ball, {"tumble": 0.0})], [.75, guard]]
+	CLIPS["drop"] = [[0.0, _mix(ball, {"tumble": -180.0, "uaR": [150, 0, 30], "uaL": [60, 0, -60]})], [.3, _mix(ball, {"tumble": -360.0, "uaR": [120, 0, 40], "uaL": [60, 0, -60]})], [3.0, _mix(ball, {"tumble": -360.0, "uaR": [120, 0, 40], "uaL": [60, 0, -60]})]]
+	# ---- being hit, and dying
+	CLIPS["hurt_l"] = [[0.0, _mix(k.hu, {"hips": [6, 40, 10], "spine": [4, 24, 14], "chest": [4, 30, 14], "head": [10, 34, 16], "uaL": [70, 0, -70]})], [.13, _mix(k.hu, {"hips": [6, 44, 12], "spine": [4, 26, 16], "chest": [4, 34, 16], "head": [6, 20, 16], "uaL": [60, 0, -80]})], [.36, guard]]
+	CLIPS["hurt_r"] = [[0.0, _mix(k.hu, {"hips": [6, -44, -10], "spine": [4, -24, -14], "chest": [4, -32, -14], "head": [10, -30, -16], "uaR": [60, 0, 80]})], [.13, _mix(k.hu, {"hips": [6, -48, -12], "spine": [4, -26, -16], "chest": [4, -36, -16], "head": [6, -18, -16], "uaR": [50, 0, 88]})], [.36, guard]]
+	CLIPS["hurt_low"] = [[0.0, _mix(k.hu, {"pos": Vector3(0, -.2, .1), "hips": [-26, 0, 0], "spine": [-34, 0, 0], "chest": [-24, 0, 0], "head": [-14, 0, 0], "uaR": [60, 30, 0], "faR": [90, 0, 0], "uaL": [60, -30, 0], "faL": [90, 0, 0], "thL": [40, 0, -6], "shL": [-60, 0, 0], "thR": [20, 0, 8], "shR": [-60, 0, 0]})], [.16, _mix(k.hu, {"pos": Vector3(0, -.24, .1), "hips": [-30, 0, 0], "spine": [-36, 0, 0], "chest": [-26, 0, 0], "head": [-20, 0, 0], "uaR": [60, 30, 0], "faR": [96, 0, 0], "uaL": [60, -30, 0], "faL": [96, 0, 0], "thL": [44, 0, -6], "shL": [-66, 0, 0], "thR": [24, 0, 8], "shR": [-70, 0, 0]})], [.4, guard]]
+	var face := _mix(k.lie, {"hips": [-88, 0, 0], "uaL": [150, 0, -40], "uaR": [40, 0, 70], "thL": [-4, 0, -12], "thR": [6, 0, 12], "head": [0, 50, 0]})
+	CLIPS["die_knee"] = [[0.0, _mix(k.hu, {})], [.28, _mix(k.kn, {"thL": [4, 0, -8], "shL": [-100, 0, 0], "spine": [10, 0, 0], "chest": [10, 0, 0], "head": [20, 0, 0], "uaR": [6, 0, 20], "uaL": [6, 0, -20]})], [.62, _mix(k.kn, {"thL": [4, 0, -8], "shL": [-100, 0, 0], "spine": [-8, 0, 0], "head": [-20, 0, 0], "uaR": [0, 0, 14], "uaL": [0, 0, -14]})], [.86, _mix(face, {"ease": 2.0})], [3.0, face]]
+	CLIPS["die_spin"] = [[0.0, k.hu], [.2, _mix(k.hu, {"pos": Vector3(0, .1, 0), "spin": 260.0, "uaR": [70, 0, 90], "uaL": [70, 0, -90], "thL": [40, 0, -10], "shL": [-70, 0, 0]})], [.42, _mix(face, {"pos": Vector3(0, -.4, 0), "hips": [-50, 0, 0], "spin": 500.0})], [.55, _mix(face, {"spin": 540.0})], [3.0, _mix(face, {"spin": 540.0})]]
+	CLIPS["die_flip"] = [[0.0, k.hu], [.16, _mix(k.hu, {"pos": Vector3(0, .4, 0), "tumble": 120.0, "uaR": [120, 0, 60], "uaL": [130, 0, -60]})], [.36, _mix(k.hu, {"pos": Vector3(0, .3, 0), "tumble": 280.0, "uaR": [90, 0, 80], "uaL": [90, 0, -80], "thL": [50, 0, -10], "thR": [30, 0, 12]})], [.52, _mix(k.lie, {"tumble": 360.0, "ease": 2.0})], [3.0, _mix(k.lie, {"tumble": 360.0})]]

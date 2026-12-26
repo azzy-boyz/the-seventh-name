@@ -84,6 +84,7 @@ func _ready() -> void:
 		if a.begins_with("--wave="): wave = int(a.split("=")[1]) - 1
 		if a.begins_with("--shots="): for t in a.split("=")[1].split(","): shots[float(t)] = true
 		if a == "--slam": has_slam = true
+		if a == "--touch": touch = true; _apply_settings()
 	if DisplayServer.get_name() == "headless": noshow = true
 	if "--inputtest" in OS.get_cmdline_user_args(): _inputtest()
 	if "--screens" in OS.get_cmdline_user_args(): _screens(); return
@@ -121,7 +122,7 @@ func _apply_settings() -> void:
 	if DisplayServer.get_name() != "headless" and world:
 		var vp := get_viewport(); var web := OS.has_feature("web"); var phone := touch
 		vp.msaa_3d = Viewport.MSAA_4X if save.gfx and not web else (Viewport.MSAA_2X if save.gfx and not phone else Viewport.MSAA_DISABLED)
-		vp.scaling_3d_scale = (1.0 if save.gfx else .7) if not phone else (.8 if save.gfx else .55)
+		vp.scaling_3d_scale = (1.0 if save.gfx else .7) if not phone else (.7 if save.gfx else .5)
 		world.quality(save.gfx, phone)
 	if not bot and not OS.has_feature("web") and DisplayServer.get_name() != "headless":
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if save.full else DisplayServer.WINDOW_MODE_WINDOWED)
@@ -205,7 +206,7 @@ func target_z() -> float: return CLEAR[wave - 7] if wave >= 7 and wave <= 9 else
 func goal_point(p: Vector3) -> Vector3: var z := minf(p.z + 5.0, target_z()) if p.z < target_z() else p.z - 5.0; return Vector3(World.path_x(z), 0, z)
 
 func intro() -> void:
-	_lines(["The halls are burning. The snow is red.", "You remember nothing about tonight.", "In your hand is a list of seven names, in your own handwriting.", "*Everyone who was here. No one is spared.", "You can read six of them."], func(): start_run(0))
+	_lines(["The halls are burning. The whole forest is lit red.", "You remember nothing about tonight.", "In your hand is a list of seven names, in your own handwriting.", "*Everyone who was here. No one is spared.", "You can read six of them."], func(): start_run(0))
 
 var after_lines: Callable
 func _lines(l: Array, then: Callable) -> void:
@@ -259,7 +260,8 @@ func _spawn(k: String, at = null) -> void:
 	if big: p = ctr + Vector3(0, 0, -9 if pl.position.z > ctr.z - 2 and zone == 0 else 9)
 	var e := Enemy.new(); add_child(e); e.setup(self, k, p, level() if not big else 1.0 + maxf(0, wave - 11) * .10); enemies.append(e)
 	if not big and (elite_due and k in ["ashigaru", "spear", "ninja", "shield"]) or (wave > 6 and not big and randf() < .05): elite_due = false; e.make_elite()
-	fx.ring(p, 1.8 if not big else 5.0, Color(.8, .1, .25) if zone == 0 else Color(.2, .7, .9), .5); fx.dust(p, Vector3.ZERO, 4, Color(.3, .1, .3, .9) if zone == 0 else Color(.4, .75, .85, .9))
+	if k == "ninja" or (k in ["ashigaru", "shield"] and at == null and randf() < .35): e.drop = true; e.position.y = randf_range(8, 11); e.rig.play("drop", 1, .001); snd("whoosh", 1.2, -12)
+	else: fx.ring(p, 1.8 if not big else 5.0, Color(.8, .1, .25) if zone == 0 else Color(.2, .7, .9), .5); fx.dust(p, Vector3.ZERO, 4, Color(.3, .1, .3, .9) if zone == 0 else Color(.4, .75, .85, .9))
 	if big:
 		boss = e; hud.boss_lag = 1; e.enter("roar"); e._diss(0); e.rig.play("roar" if k == "goro" else "x_hit", 1.0 if k == "goro" else .35, .1); snd("growl" if k == "goro" else "slowmo", .6 if k == "goro" else .8, 3); shake(.7); cine = 1.9
 		hud.say("Goro Iwakabe" if k == "goro" else "Shion of the Swallows", "The first name on the list" if k == "goro" else "The second name on the list")
@@ -419,7 +421,12 @@ func killed(e) -> void:
 	fx.shards(e.chest(), Vector3.UP, 14, Color(.85, .06, .16), 8)
 	if e.elite: kills += 9; hud.pop("ELITE SLAIN"); pl.hp = minf(pl.max_hp, pl.hp + 15)
 	if lock == e: lock = nearest(pl.position, 12.0)
-	if remaining() == 0 and mode == "play" and engaged and pl.state != "dead": gslow = .75; fxv.lines = 1; hit_stop(.14)
+	if remaining() == 0 and mode == "play" and engaged and pl.state != "dead": gslow = .9; fxv.lines = 1; hit_stop(.14); pl.last_kill()
+
+func exec_start() -> void: slow = maxf(slow, .3); fovk = -12; fxv.ab = .6; shake(.1)
+func exec_hit(e, d: Vector3, kb: float) -> void:
+	fx.light(e.chest(), Color(1, .4, .3), 7); fx.shards(e.chest(), d + Vector3.UP, 22, Color(.9, .06, .16), 10); shake(.5); fxv.invert = .5; fxv.lines = .8; fovk = 6; hit_stop(.12); snd("big", .9); hud.pop("EXECUTION")
+	pl.hp = minf(pl.max_hp, pl.hp + 4); _hit(e, 999.0, d, kb, 0, true)
 
 func start_ult() -> void: snd("ult0"); slow = 1.6; hud.kflash = 99; fovk = -14; fxv.slow = 1; hud.cutin = 0.0
 func ult_hit() -> void:
@@ -556,10 +563,10 @@ func _web(dt: float) -> void:
 	var held := Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
 	if had_mouse and not held and mode == "play" and not touch: _pause(true)
 	had_mouse = held and mode == "play"
-	if not touch or mode != "play" or mt < 2.0 or phone_lv >= 3: return
+	if not touch or mode != "play" or mt < 3.0 or phone_lv >= 3: return
 	slow_t = maxf(0, slow_t + (dt if dt > .029 else -dt * 1.5))
 	if slow_t > 2.0:
-		slow_t = 0; phone_lv += 1; get_viewport().scaling_3d_scale = [.8, .65, .55, .45][phone_lv]
+		slow_t = 0; phone_lv += 1; get_viewport().scaling_3d_scale = [.7, .58, .5, .42][phone_lv]
 		if phone_lv == 2: world.quality(false, true)
 
 # ---------- loop ----------
@@ -567,6 +574,9 @@ func _process(rdt: float) -> void:
 	var dt := minf(rdt, .05); mt += dt
 	hud.fade = move_toward(hud.fade, 0, dt * 2.2); hud.tick(dt)
 	if OS.has_feature("web"): _web(rdt)
+	if not touch and not bot and mode == "play" and save.gfx and mt > 3.0 and DisplayServer.get_name() != "headless": # step down once if the computer can't keep up
+		slow_t = maxf(0, slow_t + (rdt if rdt > .03 else -rdt * 2.0))
+		if slow_t > 4.0: slow_t = 0; save.gfx = false; _apply_settings(); toast("FASTER GRAPHICS")
 	for k in mus: mus[k].volume_db = move_toward(mus[k].volume_db, linear_to_db(maxf(.0001, save.music)) - 5 if k == mus_now else -60.0, dt * (45 if k != mus_now else 90)); if k != mus_now and mus[k].volume_db <= -59 and mus[k].playing: mus[k].stop()
 	if mode in ["pause", "cards", "lines", "shrine"]:
 		if mode == "lines" and bot: _botlog(dt)
@@ -666,6 +676,7 @@ func _camera(dt: float) -> void:
 	if lock and mode == "play": var ld: Vector3 = lock.position - pl.position; yaw = lerp_angle(yaw, atan2(-ld.x, -ld.z), 1 - exp(-dt * 7)); dist += .6; sh = .9
 	if boss and not boss.dead: dist = 6.6; tgt.y += .45; sh = 1.5
 	if pl.state == "ult": dist = 3.3
+	if pl.state == "exec": dist = 3.7
 	if mode == "bossend" and boss: tgt = boss.position + Vector3(0, 1.8, 0); dist = 5.5
 	if cam_p == Vector3.ZERO: cam_p = tgt
 	shoulder = lerpf(shoulder, sh, 1 - exp(-dt * 3))
@@ -709,11 +720,20 @@ var shot_busy := 0
 func _shot(t: float) -> void:
 	shot_busy += 1
 	await RenderingServer.frame_post_draw
-	get_viewport().get_texture().get_image().save_png("/tmp/shot_%05.1f.png" % t); shot_busy -= 1
+	if OS.get_environment("SHOT") != "": print("DRAW ", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), " calls ", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME) / 1000, "k tris")
+	get_viewport().get_texture().get_image().save_png("/tmp/shot_%s%05.2f.png" % [OS.get_environment("SHOT"), t]); shot_busy -= 1
+
+# only the frames that are saved get drawn (needs --fixed-fps; remove if GPU particles are added)
+func _snap(nm: String) -> void:
+	RenderingServer.render_loop_enabled = true
+	for i in 3: await RenderingServer.frame_post_draw
+	RenderingServer.render_loop_enabled = false
+	get_viewport().get_texture().get_image().save_png("/tmp/ui_%s.png" % nm)
 
 # captures every menu once, for checking the layout
 func _screens() -> void:
-	var snap := func(nm): await get_tree().process_frame; await RenderingServer.frame_post_draw; get_viewport().get_texture().get_image().save_png("/tmp/ui_%s.png" % nm)
+	RenderingServer.render_loop_enabled = false
+	var snap := _snap
 	var wait := func(s): await get_tree().create_timer(s).timeout
 	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
 	to_title(); hud.fade = 0; await wait.call(1.2); await snap.call("title")

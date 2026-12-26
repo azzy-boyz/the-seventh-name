@@ -7,6 +7,13 @@ const ATK := [
 	{"clip": "atk2", "dur": .46, "chain": .23, "hit": .10, "rng": 2.7, "arc": 95, "dmg": 12, "kb": 3.0, "lunge": 1.4, "roll": -.25, "flip": true},
 	{"clip": "atk3", "dur": .58, "chain": .33, "hit": .17, "rng": 3.0, "arc": 65, "dmg": 19, "kb": 4.0, "lunge": 1.7, "roll": 1.45, "flip": true},
 	{"clip": "atk4", "dur": .72, "chain": .52, "hit": .22, "rng": 3.4, "arc": 180, "dmg": 30, "kb": 9.0, "lunge": 1.2, "roll": .1, "flip": false}]
+# the second string: same rhythm, different body
+const ATK_B := [
+	{"clip": "b1", "dur": .48, "chain": .24, "hit": .11, "rng": 2.8, "arc": 95, "dmg": 12, "kb": 3.0, "lunge": 1.5, "roll": .75, "flip": true},
+	{"clip": "b2", "dur": .5, "chain": .25, "hit": .12, "rng": 3.5, "arc": 42, "dmg": 14, "kb": 3.5, "lunge": 2.2, "roll": 1.5, "flip": false},
+	{"clip": "b3", "dur": .6, "chain": .36, "hit": .16, "rng": 2.7, "arc": 80, "dmg": 18, "kb": 7.0, "lunge": 1.5, "roll": -.05, "flip": false, "kick": true},
+	{"clip": "b4", "dur": .84, "chain": .58, "hit": .31, "rng": 3.5, "arc": 180, "dmg": 32, "kb": 8.0, "lunge": 2.0, "roll": 1.5, "flip": true, "ground": true}]
+const RUSH := {"clip": "rush", "dur": .55, "chain": .3, "hit": .1, "rng": 3.3, "arc": 110, "dmg": 20, "kb": 4.0, "lunge": 3.4, "roll": .06, "flip": true}
 var g; var rig; var cloths := []
 var hp := 100.0; var max_hp := 100.0
 var gauge := 0.0
@@ -17,6 +24,7 @@ var inv := 0.0; var hits_total := 0; var slam_cd := 0.0
 var up := {}
 var flash := 0.0; var lunge_v := 0.0; var ghost_t := 0.0; var since_atk := 9.0; var bot_cd := 0.0
 var rage_t := 0.0
+var str_b := false; var since_dash := 9.0; var idle_t := 0.0; var exec_cd := 0.0; var victim = null; var exec_k := 0; var chib := false
 var air_n := 0; var air_t = null; var air_hold := 0.0; var pvel := Vector3.ZERO; var hit_i := 0; var landed := 0; var step_ph := 0.0; var parried := false; var cut := []
 const CYCLONE := {"clip": "cyclone", "dur": .92, "chain": .7, "hits": [.14, .26, .38, .52], "hit": .14, "rng": 3.3, "arc": 180, "dmg": 13, "kb": 2.0, "lunge": 2.4, "roll": .05, "flip": false, "last": 2.0}
 const FLURRY := {"clip": "flurry", "dur": 1.15, "chain": .98, "hits": [.09, .19, .29, .39, .49, .59, .84], "hit": .09, "rng": 3.4, "arc": 48, "dmg": 9, "kb": .8, "lunge": 1.6, "roll": .0, "flip": false, "last": 3.4}
@@ -30,7 +38,7 @@ func setup(game) -> void:
 		var c := Cl.new(); rig.add_child(c); c.setup(rig, C.HIPS, Vector3(.1 * k, -.02, .14), 6, .62, .2, .26, Color("eceaf2"), Color("c3142c"), Vector3(.1 * k, 0, .5), .5); cloths.append(c)
 
 func reset() -> void:
-	up = {}; max_hp = 100.0 + 12.0 * g.save.m_hp; hp = max_hp; gauge = 15.0 * g.save.m_gauge; state = "free"; st = 0; combo = 0; buf = ""; dash_max = 2 + (1 if g.save.m_dash > 0 else 0); dash_n = dash_max; air_t = null; dash_cd = 0; inv = 1.0; hits_total = 0; slam_cd = 0; vel = Vector3.ZERO; since_atk = 9.0
+	up = {}; max_hp = 100.0 + 12.0 * g.save.m_hp; hp = max_hp; gauge = 15.0 * g.save.m_gauge; state = "free"; st = 0; combo = 0; buf = ""; dash_max = 2 + (1 if g.save.m_dash > 0 else 0); dash_n = dash_max; air_t = null; dash_cd = 0; inv = 1.0; hits_total = 0; slam_cd = 0; vel = Vector3.ZERO; since_atk = 9.0; exec_cd = 0; victim = null; chib = false; since_dash = 9.0; str_b = true
 	position = g.start_pos; facing = g.start_yaw; rotation.y = facing; rig.play("rise", 1.0, .001); rig.tick(.01)
 	for c in cloths: c.reset()
 
@@ -46,7 +54,7 @@ func _face(d: Vector3) -> void:
 	if d.length_squared() > .0001: facing = atan2(-d.x, -d.z)
 
 func tick(dt: float, mv: Vector3) -> void:
-	st += dt; buf_t -= dt; inv -= dt; slam_cd -= dt; since_atk += dt
+	st += dt; since_dash += dt; exec_cd -= dt; buf_t -= dt; inv -= dt; slam_cd -= dt; since_atk += dt
 	if dash_n < dash_max:
 		dash_cd -= dt
 		if dash_cd <= 0: dash_n += 1; dash_cd = .85
@@ -58,6 +66,7 @@ func tick(dt: float, mv: Vector3) -> void:
 		"dash": _dash(dt, mv)
 		"slam": _slam(dt)
 		"parry": _parry(dt, mv)
+		"exec": _exec(dt)
 		"air": _air(dt)
 		"airslam": _airslam(dt)
 		"hurt":
@@ -78,7 +87,7 @@ func tick(dt: float, mv: Vector3) -> void:
 	rotation.y = lerp_angle(rotation.y, facing, 1.0 - exp(-dt * 24))
 	rig.tick(dt)
 	for c in cloths: c.tick(dt)
-	var cutting: bool = state in ["atk", "air", "airslam", "slam"] or (state == "ult" and st > .75)
+	var cutting: bool = state in ["atk", "air", "airslam", "slam", "exec"] or (state == "ult" and st > .75)
 	if dt > .001: g.fx.trail("jin", rig.base(), rig.tip(), blade_col(), cutting)
 	if state == "free" and rig.clip == "run": # footfalls
 		var ph: float = floor(rig.phase / PI)
@@ -90,6 +99,7 @@ func _to_free() -> void: state = "free"; st = 0
 
 func _free(dt: float, mv: Vector3) -> void:
 	if _try(mv): return
+	if chib and st > .12 and mv.length() < .2 and not rig.clip in ["exec1", "exec2"]: chib = false; rig.play("chiburi", 1.0, .1); g.snd("slash2", 1.7, -12)
 	var tv := mv * 7.2
 	vel = vel.lerp(tv, 1.0 - exp(-dt * 14))
 	if mv.length() > .15:
@@ -97,7 +107,9 @@ func _free(dt: float, mv: Vector3) -> void:
 	elif rig.clip == "run":
 		if vel.length() > 4.0: rig.play("skid", 1.0, .06); g.fx.dust(position + _fwd() * .4, _fwd() * 1.6, 7); g.snd("dash", .6, -14)
 		else: rig.play("idle", 1.0, .16)
-	elif rig.clip != "idle" and rig.t > .45: rig.play("idle", 1.0, .2, false)
+	elif rig.clip != "idle" and rig.t > (.45 if not rig.clip in ["chiburi", "flourish", "exec1", "exec2"] else rig.length()): rig.play("idle", 1.0, .2, false)
+	idle_t = idle_t + dt if rig.clip == "idle" else 0.0
+	if idle_t > 3.5 and g.nearest(position, 9.0) == null: idle_t = 0; rig.play("flourish", 1.0, .2); g.snd("whoosh", 1.6, -12)
 
 func _try(mv: Vector3) -> bool:
 	if buf_t <= 0 or buf == "": return false
@@ -105,7 +117,12 @@ func _try(mv: Vector3) -> bool:
 	match b:
 		"light":
 			if since_atk > .55: combo = 0
-			_start_atk(combo, mv); combo = (combo + 1) % 4
+			var v = _victim(mv)
+			if v: _start_exec(v)
+			elif since_dash < .22: _begin(RUSH.duplicate(), mv); combo = 1; g.snd("whoosh", 1.4, -4)
+			else:
+				if combo == 0: str_b = not str_b
+				_start_atk(combo, mv); combo = (combo + 1) % 4
 		"heavy":
 			if since_atk < .5 and combo == 2: _begin(CYCLONE.duplicate(), mv); combo = 0; g.snd("whoosh", 1.3)
 			elif since_atk < .5 and combo == 3: _begin(FLURRY.duplicate(), mv); combo = 0
@@ -137,7 +154,7 @@ func _aim(mv: Vector3, dist: float) -> Node3D:
 	return best
 
 func _start_atk(i: int, mv: Vector3) -> void:
-	_begin(ATK[i].duplicate(), mv)
+	_begin((ATK_B if str_b else ATK)[i].duplicate(), mv)
 	cur["i"] = i
 
 func _begin(a: Dictionary, mv: Vector3) -> void:
@@ -181,22 +198,31 @@ func _strike(a: Dictionary) -> void:
 	var r: float = a.rng * reach()
 	var col := blade_col()
 	var p := position + Vector3(0, 1.15, 0) + _fwd() * .25
-	g.fx.slash(p, facing, a.roll, r * .98, col, a.flip, .24)
-	if a.arc >= 180: g.fx.slash(p, facing + PI, a.roll, r * .98, col, a.flip, .28)
+	if a.has("kick"): g.fx.slash(p, facing, a.roll, r * .8, Color(1, .9, .85), a.flip, .2); g.fx.burst(p + _fwd() * 1.3, 1.6, Color(1, .8, .6), .12); g.snd("whoosh", 1.2, -4)
+	else: g.fx.slash(p, facing, a.roll, r * .98, col, a.flip, .24)
+	if a.clip in ["atk4", "b2", "rush", "heavy"]: g.fx.slash(p + Vector3(0, .1, 0), facing, a.roll + .16, r * .8, Color(1, .75, .5), a.flip, .3)
+	if a.has("ground"): g.fx.ring(position + _fwd() * 1.2, 3.0, col, .35); g.fx.dust(position + _fwd() * 1.2, Vector3.ZERO, 10); g.fx.shards(position + _fwd() * 1.2, Vector3.UP, 10, Color(.25, .4, .28), 7); g.snd("quake", 1.5, -7)
+	elif a.arc >= 180: g.fx.slash(p, facing + PI, a.roll, r * .98, col, a.flip, .28)
 	g.snd("slash%d" % (randi() % 3), randf_range(.92, 1.1) * (.8 if a.has("launch") or a.arc >= 180 else 1.0))
 	var c: int = g.hit_arc(position, _fwd(), r, a.arc, a.dmg, a.kb, a.get("launch", 0.0), (a.arc >= 180 and not a.has("hits")) or a.has("launch"))
 	landed += c; rig.punch_v += .8 if c == 0 else -1.4
-	if a.clip == "atk4" and n("crescent"):
+	if a.clip in ["atk4", "b4"] and n("crescent"):
 		for k in ([0] if n("crescent") == 1 else [-.35, 0, .35]): g.crescent(position, facing + k, 30.0)
 	if c == 0: g.shake(.02)
 
 func _start_dash(mv: Vector3) -> bool:
 	if dash_n <= 0: return false
-	dash_n -= 1; dash_cd = .85
+	dash_n -= 1; dash_cd = .85; var prev_dir := _fwd()
 	state = "dash"; st = 0; buf = ""; combo = 0 if since_atk > .5 else combo
 	dash_dir = mv.normalized() if mv.length() > .2 else -_fwd()
 	perfect = false; cut = []; inv = maxf(inv, .32); g.fx.dust(position, -dash_dir * 2.0, 6); _face(dash_dir if mv.length() > .2 else _fwd())
-	rig.play("dash", 1.0, .04); g.snd("dash", randf_range(.95, 1.08)); ghost_t = 0
+	var clip := "roll_f" if randf() < .5 else "dash"
+	if mv.length() <= .2: clip = "flip_b"
+	elif prev_dir.length() > .1:
+		var turn := prev_dir.signed_angle_to(dash_dir, Vector3.UP)
+		if absf(turn) > 2.2: clip = "flip_b"; _face(prev_dir)
+		elif absf(turn) > .6: clip = "spin_l" if turn > 0 else "spin_r"
+	rig.play(clip, 1.0, .04); g.snd("dash", randf_range(.95, 1.08)); ghost_t = 0
 	if n("after"):
 		g.after_cut(position, 26.0 * n("after"))
 	return true
@@ -208,12 +234,58 @@ func _dash(dt: float, mv: Vector3) -> void:
 	if g.has_swallow:
 		for e in g.enemies.duplicate():
 			if not e.dead and not e.untouch() and not e in cut and e.position.distance_to(position) < 1.5 + e.rad: cut.append(e); g.fx.slash(e.chest(), facing, randf_range(-1, 1), 2.2, Color(.3, .85, 1), false, .2); g._hit(e, 22.0 * dmg_mult(), dash_dir, 2, 0, false); g.snd("slash2", 1.3, -6)
-	if st > .2 and buf_t > 0: if _try(mv): return
-	if st > .27: _to_free()
+	if st > .2 and buf_t > 0:
+		since_dash = 0
+		if _try(mv): return
+	if st > .27: _to_free(); since_dash = 0
 
 func dodged() -> void: # an attack passed through us while dashing
 	if state == "dash" and not perfect and st < .26:
 		perfect = true; gauge = minf(100, gauge + 12); dash_n = mini(dash_max, dash_n + 1); g.flash_step()
+
+# ---- executions: a weak or stunned enemy right in front of you
+func _victim(mv: Vector3):
+	if exec_cd > 0: return null
+	var t = _aim(mv, 3.2)
+	if t == null or t.dead or t.heavy() or t.position.y > .4 or t.shield_up or t.state == "spawn": return null
+	if t.hp > t.max_hp * .3 and not (t.state == "stagger" and t.st < -.05): return null
+	return t
+
+func _start_exec(t) -> void:
+	victim = t; exec_k = randi() % 2; exec_cd = 5.0; state = "exec"; st = 0; hit_i = 0; since_atk = 0; combo = 0; vel = Vector3.ZERO
+	var d: Vector3 = (t.position - position) * Vector3(1, 0, 1); _face(d); rotation.y = facing
+	t._cancel(); t.enter("stagger"); t.st = -1.2; t.vel = Vector3.ZERO; t.facing = facing + PI; t.rig.play("hurt_low", .4, .06)
+	rig.play(["exec1", "exec2"][exec_k], 1.0, .05); inv = 1.2; g.exec_start(); g.snd("cue", .7)
+
+func _exec(dt: float) -> void:
+	inv = maxf(inv, .1); since_atk = 0; vel = Vector3.ZERO; var ok: bool = is_instance_valid(victim) and not victim.dead
+	if exec_k == 0: # draw cut: through them and out the other side
+		if st > .17 and st < .29: vel = _fwd() * 34.0
+		if hit_i == 0 and st > .24:
+			hit_i = 1; var c: Vector3 = (victim.chest() if ok else position + Vector3(0, 1.2, 0))
+			for q in 3: g.fx.slash(c, facing + q * .5, -.5 + q * .55, 3.4, blade_col(), q % 2 == 0, .3)
+			g.fx.ghost(rig, Color(1, .15, .25, .6), .4); g.snd("slash2", .8); g.snd("ult1", 1.7, -9)
+		if hit_i == 1 and st > .5: hit_i = 2; _finish(ok, _fwd(), 5.0)
+		if st > .74 and buf_t > 0: _to_free(); _try(Vector3.ZERO); return
+		if st > 1.3: _to_free()
+	else: # kick off, flip, come down blade first
+		if st < .14: vel = _fwd() * 5.0
+		if hit_i == 0 and st > .17:
+			hit_i = 1; g.snd("big"); g.hit_stop(.06); g.shake(.25)
+			if ok: g.fx.burst(victim.chest(), 2.4, Color(1, .85, .6), .15); g._hit(victim, 1.0, _fwd(), 0, 0, false); victim.rig.play("hurt", .4, .03)
+		if st > .2 and st < .38: vel = -_fwd() * 5.0
+		if st > .46 and st < .6: vel = _fwd() * 14.0
+		if hit_i == 1 and st > .6:
+			hit_i = 2; g.fx.slash(position + Vector3(0, 1.2, 0) + _fwd() * .4, facing, 1.5, 3.6, blade_col(), true, .3); g.fx.ring(position + _fwd(), 3.0, blade_col(), .4); g.fx.dust(position + _fwd(), Vector3.ZERO, 10); g.snd("slash0", .7); _finish(ok, _fwd(), 6.0)
+		if st > .85 and buf_t > 0: _to_free(); _try(Vector3.ZERO); return
+		if st > 1.15: _to_free()
+
+func _finish(ok: bool, d: Vector3, kb: float) -> void:
+	gauge = minf(100, gauge + 6)
+	if ok: g.exec_hit(victim, d, kb)
+	victim = null
+
+func last_kill() -> void: chib = true
 
 func _slam(dt: float) -> void:
 	vel = _fwd() * (9.0 if st > .1 and st < .34 else 0.0)
@@ -240,8 +312,8 @@ func hurt(d: float, from: Vector3, kb := 6.0, who = null) -> bool:
 		up["breath"] -= 1; hp = 30; inv = 2.0; g.toast("LAST BREATH"); g.quake(position, 5.0, 40.0, false)
 	flash = 1.0; rig.mat.set_shader_parameter("flash_col", Color(1, .3, .3)); g.hurt_fx(d)
 	if hp <= 0: hp = 0; state = "dead"; rig.play("kneel", 1.0, .1); g.player_died(); return true
-	if not state in ["ult", "slam", "airslam"]:
-		state = "hurt"; st = 0; var v := position - from; v.y = 0; vel = v.normalized() * kb; rig.play("hurt", 1.0, .03); inv = .55; combo = 0
+	if not state in ["ult", "slam", "airslam", "exec"]:
+		state = "hurt"; st = 0; var v := position - from; v.y = 0; vel = v.normalized() * kb; rig.play(["hurt", "hurt_l", "hurt_r"][randi() % 3], 1.0, .03); inv = .55; combo = 0
 	return true
 
 func _parry(dt: float, mv: Vector3) -> void:

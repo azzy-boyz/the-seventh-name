@@ -100,8 +100,8 @@ func _play(W: float, H: float) -> void:
 		bar(Vector2(W * .25, H - 58), bw, 15, g.boss.hp / g.boss.max_hp, boss_lag, Color("ff7a26") if not g.boss.phase2 else RED, 10)
 	if g.travel and not g.engaged:
 		var gz: float = g.target_z(); var dz: float = absf(gz - g.pl.position.z)
-		T(ui7, Vector2(W * .5, 60), "%s   %d m" % ["Follow the road" if g.wave < 10 else "Swallow Lake", int(dz)], 24, GOLD, 1, 8)
-		var gp: Vector3 = g.goal_point(g.pl.position) - g.pl.position; var an: float = wrapf(atan2(-gp.x, -gp.z) - g.yaw, -PI, PI); var c := Vector2(W * .5, 92); var u := Vector2(-sin(an), -cos(an)); var v2 := Vector2(-u.y, u.x)
+		T(ui7, Vector2(W * .5, 60 if not g.touch else 96), "%s   %d m" % ["Follow the road" if g.wave < 10 else "Swallow Lake", int(dz)], 24, GOLD, 1, 8)
+		var gp: Vector3 = g.goal_point(g.pl.position) - g.pl.position; var an: float = wrapf(atan2(-gp.x, -gp.z) - g.yaw, -PI, PI); var c := Vector2(W * .5, 92 if not g.touch else 126); var u := Vector2(-sin(an), -cos(an)); var v2 := Vector2(-u.y, u.x)
 		P([c + u * 15, c + v2 * 10 - u * 8, c - u * 3, c - v2 * 10 - u * 8], GOLD)
 	if tht < 5.0:
 		var a := clampf(tht * 3, 0, 1) * clampf((5.0 - tht) * 2, 0, 1)
