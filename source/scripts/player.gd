@@ -306,8 +306,10 @@ func hurt(d: float, from: Vector3, kb := 6.0, who = null) -> bool:
 	if inv > 0 or g.god: return false
 	if n("mirror") and randf() < .15 * n("mirror"): g.toast("MIRROR"); g.fx.burst(position + Vector3(0, 1.2, 0), 2.5, Color(.7, .9, 1), .2); return false
 	d *= pow(.82, n("iron")) * (1.3 if n("double") else 1.0)
+	if g.gm == "train": d = 0.0
+	if g.gm == "onecut": d = 9999.0
 	hp -= d; g.run_dmg += d
-	if hp <= 0 and g.save.m_life > 0 and not g.life_used: g.life_used = true; up["breath"] = n("breath") + 1
+	if hp <= 0 and g.save.m_life > 0 and not g.life_used and g.gm != "onecut": g.life_used = true; up["breath"] = n("breath") + 1
 	if hp <= 0 and n("breath") > 0:
 		up["breath"] -= 1; hp = 30; inv = 2.0; g.toast("LAST BREATH"); g.quake(position, 5.0, 40.0, false)
 	flash = 1.0; rig.mat.set_shader_parameter("flash_col", Color(1, .3, .3)); g.hurt_fx(d)

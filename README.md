@@ -4,7 +4,9 @@
 
 An anime sword fighter you can play on a phone or a computer: **https://azzy-boyz.github.io/the-seventh-name/**
 
-Jin Kurogane has sworn to kill the seven who destroyed his clan. Fight through the burning shrine, beat Goro, walk the road to Swallow Lake and face Shion.
+Jin Kurogane has sworn to kill the seven who destroyed his clan. He wakes on a mountain and sees the village burning below. Run down, fight through the burning shrine, beat Goro, walk the road to Swallow Lake and face Shion.
+
+If you fall at the lake, you start again at the lake. There are five more modes: Endless Night, Boss Rush, Three Minutes, One Cut and Training.
 
 On a phone, use the stick and buttons on the screen. On a computer: WASD to move, mouse to look, left click to attack, right click for a rising cut, Space to dodge, F to parry, E for the oath strike and Tab to lock on.
 

@@ -28,6 +28,17 @@ const META := [
 	{"id": "m_luck", "kan": "七", "name": "Seven's Favour", "desc": "Rare oaths appear more often", "max": 3, "cost": 60},
 	{"id": "m_dash", "kan": "歩", "name": "Mountain Legs", "desc": "One more dodge", "max": 1, "cost": 160},
 	{"id": "m_life", "kan": "返", "name": "Second Ink", "desc": "Survive one deadly blow every run", "max": 1, "cost": 260}]
+const MODES := [
+	{"id": "story", "kan": "山", "name": "Story", "desc": "From the mountain to the lake."},
+	{"id": "endless", "kan": "夜", "name": "Endless Night", "desc": "Waves that never stop, a boss every fifth.", "best": "b_endless", "unit": "waves"},
+	{"id": "boss", "kan": "鬼", "name": "Boss Rush", "desc": "Goro and Shion, stronger every time.", "best": "b_boss", "unit": "bosses"},
+	{"id": "three", "kan": "三", "name": "Three Minutes", "desc": "Cut down as many as you can.", "best": "b_three", "unit": "slain"},
+	{"id": "onecut", "kan": "一", "name": "One Cut", "desc": "One hit kills them. One hit kills you.", "best": "b_onecut", "unit": "slain"},
+	{"id": "train", "kan": "道", "name": "Training", "desc": "You can't die. Learn every move."}]
+const STREAM := ["three", "onecut", "train"]
+const Mount = preload("res://scripts/mount.gd")
+const START := [[Vector3(0, 0, 8), 0.0], [Vector3(0, 0, 196), PI], [Vector3(600, 0, -98), 0.0]] # shrine, lake, village
+const RUN_THOUGHTS := [[-16.0, "That bell. Someone is still ringing it."], [-42.0, "Why was I on the mountain? Who told me to wait there?"], [-70.0, "The soldiers wear our own crest."]]
 const ROAD := [{"ninja": 4, "ashigaru": 6}, {"shield": 3, "spear": 5, "archer": 3, "ninja": 2}, {"brute": 1, "ninja": 6, "shield": 2, "ashigaru": 4}]
 const ROAD_NAME := ["Under the Red Gates", "The Bamboo Dark", "The Last Lantern"]
 const CLEAR := [60.0, 105.0, 150.0]
@@ -36,11 +47,13 @@ const THOUGHTS := [[26.0, "Forty gates. I counted them as a child. Who was holdi
 const WAVES := [{"ashigaru": 8}, {"ashigaru": 10, "spear": 3}, {"ashigaru": 9, "spear": 5, "archer": 3}, {"brute": 1, "ashigaru": 11, "spear": 4}, {"brute": 2, "ashigaru": 11, "spear": 6, "archer": 4}]
 const ORD := ["First", "Second", "Third", "Fourth", "Fifth", "Sixth", "Seventh", "Eighth", "Ninth", "Tenth", "Eleventh", "Twelfth"]
 const WAVE_SUB := ["They are already on the steps", "Spears among them", "Watch the rooftops for arrows", "Something large is coming", "They will not stop"]
+const DEATH_ICE := ["The ice closes over you, and gives you back.", "She steps away from your body. She has seen you get up before.", "Swallow Lake keeps what falls in it. It will not keep you."]
 const DEATH := ["You wake in the courtyard. The ink on the scroll is wet again.", "The oath will not let you rest. Six names, and one you cannot read.",
 	"You remember the snow. You do not remember who was standing in it.", "The soldiers never shout your name. They whisper it.",
 	"The handwriting on the list is yours. You do not remember writing it.", "One of them looked at you tonight, and he was afraid.",
 	"The gate was barred from the outside. You keep coming back to that.", "The seventh name is hidden under old blood. It isn't theirs.",
 	"Your hands knew the sword before you did.", "Why did nobody run towards the gate? Why did they all run from the courtyard?"]
+var gm := "story"; var base_wave := 0; var mount_i := 0; var restart_wave := 0; var fromcam: Transform3D
 var start_pos := Vector3(0, 0, 8); var start_yaw := 0.0; var travel := false; var engaged := false; var sealed := -1; var zone := 0; var lock = null; var has_swallow := false; var life_used := false
 var picks_left := 0; var cine := 0.0; var patrol_z := 0.0; var thought := 0; var last_boss := "goro"; var earned := 0; var elite_due := false; var ret_mode := "title"
 var touch := false; var stick_id := -1; var stick_o := Vector2.ZERO; var stick_v := Vector2.ZERO; var look_id := -1
@@ -50,7 +63,7 @@ var mode := "title"; var mt := 0.0; var boss = null; var has_slam := false; var 
 var yaw := 0.0; var pitch := -.2; var trauma := 0.0; var shoulder := .45; var fovk := 0.0; var cam_p := Vector3.ZERO; var hs := 0.0; var slow := 0.0; var gslow := 0.0
 var fxv := {"lines": 0.0, "invert": 0.0, "slow": 0.0, "gray": 0.0, "hurt": 0.0, "low": 0.0, "ab": 0.0, "cool": 0.0}
 var arrows := []; var waves_ := []; var crescs := []; var bolts := []; var run_dmg := 0.0; var run_t := 0.0; var god := false; var pad := false
-var save := {"runs": 0, "best": 0, "kills": 0, "deaths": 0, "slam": false, "sens": 1.0, "vol": .8, "music": .7, "full": true, "gfx": true, "ink": 0, "swallow": false, "m_hp": 0, "m_dmg": 0, "m_gauge": 0, "m_luck": 0, "m_dash": 0, "m_life": 0}
+var save := {"runs": 0, "best": 0, "kills": 0, "deaths": 0, "slam": false, "sens": 1.0, "vol": .8, "music": .7, "full": true, "gfx": true, "ink": 0, "swallow": false, "m_hp": 0, "m_dmg": 0, "m_gauge": 0, "m_luck": 0, "m_dash": 0, "m_life": 0, "b_endless": 0, "b_boss": 0, "b_three": 0, "b_onecut": 0, "ck": {}}
 var sfx := {}; var voices := []; var vi := 0; var mus := {}; var mus_now := ""; var pause_ui: Control
 var bot := false; var bot_skill := .75; var log_t := 0.0; var shots := {}; var noshow := false; var bot_runs := 0
 
@@ -83,12 +96,16 @@ func _ready() -> void:
 		if a == "--god": god = true
 		if a.begins_with("--wave="): wave = int(a.split("=")[1]) - 1
 		if a.begins_with("--shots="): for t in a.split("=")[1].split(","): shots[float(t)] = true
+		if a.begins_with("--mode="): gm = a.split("=")[1]
 		if a == "--slam": has_slam = true
 		if a == "--touch": touch = true; _apply_settings()
 	if DisplayServer.get_name() == "headless": noshow = true
 	if "--inputtest" in OS.get_cmdline_user_args(): _inputtest()
 	if "--screens" in OS.get_cmdline_user_args(): _screens(); return
-	if bot: DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED); start_run(wave)
+	if bot:
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
+		if "--mount" in OS.get_cmdline_user_args(): opening()
+		else: start_run(wave)
 	else: to_title()
 
 # ---------- setup ----------
@@ -112,7 +129,7 @@ func key(a: String) -> String:
 func _load() -> void:
 	if FileAccess.file_exists("user://save.json"):
 		var d = JSON.parse_string(FileAccess.get_file_as_string("user://save.json"))
-		if d is Dictionary: for k in d: if save.has(k) and typeof(d[k]) in [TYPE_FLOAT, TYPE_BOOL]: save[k] = d[k]
+		if d is Dictionary: for k in d: if save.has(k) and typeof(d[k]) in ([TYPE_DICTIONARY] if k == "ck" else [TYPE_FLOAT, TYPE_BOOL]): save[k] = d[k]
 func _save() -> void:
 	if bot: return
 	var f := FileAccess.open("user://save.json", FileAccess.WRITE)
@@ -137,7 +154,7 @@ func _pause_menu(l: CanvasLayer) -> void:
 	var h := Label.new(); h.text = "Paused"; h.add_theme_font_override("font", load("res://fonts/brush.woff2")); h.add_theme_font_size_override("font_size", 44); h.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; v.add_child(h)
 	var mk := func(t: String, f: Callable): var b := Button.new(); b.text = t; b.pressed.connect(f); v.add_child(b); return b
 	var first = mk.call("Resume", func(): _pause(false)); pause_ui.set_meta("first", first)
-	mk.call("Restart run", func(): _pause(false); start_run(0))
+	mk.call("Restart", func(): _pause(false); _bank(); restart())
 	for s in [["Look speed", "sens", .2, 3.0], ["Sound", "vol", 0.0, 1.0], ["Music", "music", 0.0, 1.0]]:
 		var l1 := Label.new(); l1.text = s[0]; l1.add_theme_font_size_override("font_size", 20); v.add_child(l1)
 		var sl := HSlider.new(); sl.min_value = s[2]; sl.max_value = s[3]; sl.step = .05; sl.value = save[s[1]]; sl.custom_minimum_size.y = 22; v.add_child(sl)
@@ -155,11 +172,11 @@ func _pause(on: bool) -> void:
 	_mouse()
 func _mouse() -> void:
 	if noshow or bot: return
-	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if mode in ["play", "lines"] else Input.MOUSE_MODE_VISIBLE
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if mode in ["play", "lines", "mount"] else Input.MOUSE_MODE_VISIBLE
 
 # ---------- flow ----------
 func to_title() -> void:
-	mode = "title"; hud.mode = "title"; mt = 0; Input.emulate_mouse_from_touch = not touch; _clear(); zone = 0; travel = false; sealed = -1; pl.reset(); world.tick(9, Vector3.ZERO); pl.position = Vector3(0, 0, 2); pl.facing = PI; pl.rotation.y = PI; pl.rig.play("pose", 1, .001); pl.state = "cut"; pl.rig.tick(.01)
+	mode = "title"; hud.mode = "title"; mt = 0; pl.rig.eyes(true); Input.emulate_mouse_from_touch = not touch; _clear(); zone = 0; travel = false; sealed = -1; pl.reset(); world.tick(9, Vector3.ZERO); pl.position = Vector3(0, 0, 2); pl.facing = PI; pl.rotation.y = PI; pl.rig.play("pose", 1, .001); pl.state = "cut"; pl.rig.tick(.01)
 	for c in pl.cloths: c.reset()
 	music("title"); _mouse(); hud.fade = 1
 
@@ -168,26 +185,83 @@ func _clear() -> void:
 	for a in arrows: a.n.queue_free()
 	enemies.clear(); tokens.clear(); queue.clear(); arrows.clear(); waves_.clear(); crescs.clear(); fx.clear(); boss = null; lock = null; cine = 0; hs = 0; slow = 0; gslow = 0
 
-func start_run(from := 0) -> void:
-	_clear(); wave = from; kills = 0; combo = 0; best_combo = 0; run_dmg = 0; run_t = 0; after_boss = false; life_used = false; picks_left = 0; sealed = -1; world.seal(0, false)
-	zone = 1 if from >= 10 else 0; travel = from >= 6 and from < 10; engaged = false; thought = 0; patrol_z = 38.0
-	start_pos = Vector3(0, 0, 8); start_yaw = 0.0
-	if from >= 6: start_pos = Vector3(0, 0, 12); start_yaw = PI; picks_left = 3
-	if from >= 10: start_pos = LAKE - Vector3(0, 0, 9); start_yaw = PI
-	if bot and from > 6 and from < 10: start_pos = Vector3(World.path_x(CLEAR[from - 7]), 0, CLEAR[from - 7])
+# from = the wave before the first one to fight; -1 is the village, 0 the shrine, 6 the road, 9 and up the lake
+func start_run(from := 0, ck := {}) -> void:
+	_clear(); wave = from; kills = 0; combo = 0; best_combo = 0; run_dmg = 0; run_t = 0; after_boss = false; life_used = false; picks_left = 0; sealed = -1; world.seal(0, false); pl.rig.eyes(true)
+	zone = 0; travel = false; engaged = false; thought = 0; patrol_z = 38.0; base_wave = maxi(from, 0)
+	if gm == "story":
+		zone = 2 if from < 0 else (1 if from >= 9 else 0); travel = from >= 6 and from < 9
+		if from >= 6 and ck.is_empty(): picks_left = 3
+	else: zone = {"three": 2, "onecut": 1}.get(gm, 0); picks_left = {"endless": 1, "boss": 3, "three": 2}.get(gm, 0)
+	start_pos = START[zone][0]; start_yaw = START[zone][1]
+	if gm == "story" and from >= 6 and from < 9: start_pos = Vector3(0, 0, 12); start_yaw = PI
+	if bot and from > 6 and from < 9 and gm == "story": start_pos = Vector3(World.path_x(CLEAR[from - 7]), 0, CLEAR[from - 7])
 	pl.reset(); world.tick(9, pl.position)
+	if not ck.is_empty(): # wake up on the ice with the oaths you reached it with
+		for k in ck.up: pl.up[k] = int(ck.up[k])
+		pl.dash_max += pl.n("step"); pl.dash_n = pl.dash_max; life_used = ck.life; pl.gauge = maxf(pl.gauge, 40)
 	yaw = start_yaw; pitch = -.18; mode = "play"; hud.mode = "play"; mt = 0; hud.fade = .7; hud.hp_lag = 1; save.runs += 1; Input.emulate_mouse_from_touch = not touch
 	fxv.gray = 0; music("battle"); _mouse(); cam_p = Vector3.ZERO
 	if picks_left > 0: cards_open()
 	else: next_wave()
 
+func start_mode(i: int, fresh := false) -> void:
+	gm = MODES[i].id; snd("pick")
+	if gm != "story": start_run(0)
+	elif save.ck.is_empty() or fresh: opening()
+	else: start_run(int(save.ck.wave) - 1, save.ck)
+
+# after a defeat: the ice, the village or the shrine, whichever you fell at
+func restart() -> void:
+	if gm == "story" and restart_wave >= 10 and not save.ck.is_empty(): start_run(int(save.ck.wave) - 1, save.ck)
+	else: start_run(-1 if gm == "story" and restart_wave <= 0 else 0)
+
+# ---- the mountain
+func opening() -> void:
+	start_run(-1); _clear(); wave = -1; engaged = false; travel = true; mode = "mount"; hud.mode = "mount"; mt = 0; mount_i = 0; hud.fade = 1.6; hud.bt = 99; music("title")
+	start_pos = Vector3(600, Mount.TOP + .16, -1.2); start_yaw = 0; pl.position = start_pos; pl.facing = 0; pl.rotation.y = 0; pl.state = "cut"; pl.vel = Vector3.ZERO; pl.rig.play("meditate", 1, .001); pl.rig.tick(.01); pl.rig.eyes(false); world.tick(9, pl.position); _mouse()
+	for c in pl.cloths: c.reset()
+
+func _mount() -> void:
+	var ev := [[1.0, "The mountain is quiet. You do not remember climbing it."], [4.5, "The wind changes. It smells of smoke."], [5.9, "eyes"], [7.0, "look"], [7.4, "The village is burning."], [10.0, "stand"], [11.9, "go"]]
+	while mount_i < ev.size() and mt >= ev[mount_i][0]:
+		var e: String = ev[mount_i][1]; mount_i += 1
+		match e:
+			"eyes": pl.rig.eyes(true); pl.rig.play("wake", 1, .12); snd("cue", .6); hud.cutin = 0.0
+			"look": snd("quake", .5, -4); snd("parry", .32, -6)
+			"stand": pl.rig.play("stand", 1, .15); snd("whoosh", .8, -6); fromcam = cam.global_transform; yaw = 0; pitch = -.18; cam_p = Vector3.ZERO
+			"go": mount_go(); return
+			_: hud.think(e)
+	if mount_i == 2 and fmod(mt, 2.4) < .017: snd("parry", .32, -16)
+
+func mount_go() -> void:
+	mode = "play"; hud.mode = "play"; mt = 0; hud.tht = 99; hud.cutin = 9; pl.state = "free"; pl.st = 0; pl.rig.eyes(true); pl.inv = .5; run_t = 0
+	if pl.rig.clip != "stand": pl.rig.play("stand", 1.6, .1)
+	cam_p = Vector3.ZERO; yaw = 0; pitch = -.18; next_wave(); _mouse()
+
+func _goto(z: int) -> void:
+	if z == zone: return
+	zone = z; fx.clear(); pl.position = START[z][0]; pl.facing = START[z][1]; pl.rotation.y = pl.facing; pl.vel = Vector3.ZERO; yaw = pl.facing; pitch = -.18; cam_p = Vector3.ZERO; hud.fade = 1.0; world.tick(9, pl.position)
+	for c in pl.cloths: c.reset()
+
+func score() -> int: return maxi(0, wave - 1) if gm in ["endless", "boss"] else kills
 func _bank() -> void: # turn the run into ink
-	earned = kills + maxi(0, wave - 1) * 6
-	save.ink += earned; save.kills += kills; save.best = maxf(save.best, wave); kills = 0; _save()
+	earned = kills + maxi(0, wave - 1 - base_wave) * 6 if gm != "train" else 0; hud.record = false
+	if gm == "story": save.best = maxf(save.best, wave); restart_wave = wave
+	else:
+		var b: String = "b_" + gm
+		if save.has(b) and score() > save[b]: save[b] = score(); hud.record = true
+	save.ink += earned; save.kills += kills; kills = 0; base_wave = maxi(wave - 1, 0); _save()
 
 func clamp_pos(p: Vector3) -> Vector3:
 	if sealed >= 0: return _in_circle(p, Vector3(World.path_x(CLEAR[sealed]), 0, CLEAR[sealed]), 10.4)
-	if not travel: return _in_circle(p, Vector3.ZERO if zone == 0 else LAKE, 20.0)
+	if zone == 2:
+		var v := _in_circle(p, Mount.VIL, 18.0)
+		if not travel: return v
+		var r := Vector3(0, p.y, clampf(p.z, Mount.END - 2, 0)); r.x = clampf(p.x, Mount.path_x(r.z) - 3.0, Mount.path_x(r.z) + 3.0); var l := _in_circle(p, Vector3(600, 0, 1), 3.8)
+		if r.distance_squared_to(p) < v.distance_squared_to(p): v = r
+		return l if l.distance_squared_to(p) < v.distance_squared_to(p) else v
+	if not travel: return _in_circle(p, arena(), 20.0)
 	var best := p; var bd := 1e9
 	var strip := Vector3(0, p.y, clampf(p.z, 16.0, 188.0)); strip.x = clampf(p.x, World.path_x(strip.z) - 4.2, World.path_x(strip.z) + 4.2)
 	var opts := [strip, _in_circle(p, Vector3.ZERO, 20.0), _in_circle(p, LAKE, 20.0)]
@@ -201,12 +275,14 @@ func _in_circle(p: Vector3, c: Vector3, r: float) -> Vector3:
 	if d.length() > r: d = d.normalized() * r
 	return Vector3(c.x + d.x, p.y, c.z + d.y)
 func at_edge(p: Vector3) -> bool: return clamp_pos(p + (p - pl.position).normalized() * .4).distance_to(p) < .2
-func arena() -> Vector3: return Vector3(World.path_x(CLEAR[sealed]), 0, CLEAR[sealed]) if sealed >= 0 else (LAKE if zone == 1 else Vector3.ZERO)
-func target_z() -> float: return CLEAR[wave - 7] if wave >= 7 and wave <= 9 else 205.0
-func goal_point(p: Vector3) -> Vector3: var z := minf(p.z + 5.0, target_z()) if p.z < target_z() else p.z - 5.0; return Vector3(World.path_x(z), 0, z)
+func arena() -> Vector3: return Vector3(World.path_x(CLEAR[sealed]), 0, CLEAR[sealed]) if sealed >= 0 else [Vector3.ZERO, LAKE, Mount.VIL][zone]
+func target_z() -> float: return Mount.VIL.z if zone == 2 else CLEAR[wave - 7] if wave >= 7 and wave <= 9 else 205.0
+func goal_point(p: Vector3) -> Vector3:
+	if zone == 2: var q := maxf(p.z - 5.0, Mount.VIL.z); return Vector3(Mount.path_x(q), p.y, q)
+	var z := minf(p.z + 5.0, target_z()) if p.z < target_z() else p.z - 5.0; return Vector3(World.path_x(z), 0, z)
 
-func intro() -> void:
-	_lines(["The halls are burning. The whole forest is lit red.", "You remember nothing about tonight.", "In your hand is a list of seven names, in your own handwriting.", "*Everyone who was here. No one is spared.", "You can read six of them."], func(): start_run(0))
+func after_village() -> void:
+	_lines(["There is no one left here to save.", "The last soldier looks up at you, and he begs.", "In your sleeve is a list of seven names, in your own handwriting.", "*Everyone who was here. No one is spared.", "You can read six. The first one is waiting at the shrine."], cards_open)
 
 var after_lines: Callable
 func _lines(l: Array, then: Callable) -> void:
@@ -215,7 +291,11 @@ func _lines(l: Array, then: Callable) -> void:
 func next_wave() -> void:
 	if bot and wave > 0: print("BOT t=%03.0f cleared %d hp=%.0f taken=%.0f" % [run_t, wave, pl.hp, run_dmg])
 	wave += 1; wave_t = 0; queue.clear(); engaged = true; spawn_t = .9; elite_due = wave in [5, 9, 10] or (wave > 11 and wave % 2 == 0)
-	if wave == 6: _fill({"goro": 1}); music("boss")
+	if gm != "story": _mode_wave(); return
+	if wave >= 10 and wave <= 12: save.ck = {"wave": wave, "up": pl.up.duplicate(), "life": life_used}; _save()
+	if wave == 1: _goto(0)
+	if wave == 0: travel = true; engaged = false; music("battle"); hud.say("The Village Is Burning", "Run down the mountain")
+	elif wave == 6: _fill({"goro": 1}); music("boss")
 	elif wave >= 7 and wave <= 10:
 		travel = true; engaged = false; sealed = -1; world.seal(0, false); music("lake")
 		if wave == 7: hud.say("Leave the Shrine", "Follow the red gates down the mountain")
@@ -226,12 +306,45 @@ func next_wave() -> void:
 		var q := wave - 10
 		_fill({"brute": 1 + q / 3, "ninja": 4 + q / 2, "shield": 2 + q / 3, "ashigaru": 6 + q / 2, "spear": 3, "archer": 2 + q / 4}); hud.say("The Night Goes On", "Wave %d" % (wave - 1)); music("lake"); snd("wave", 1, -4)
 
+func _mode_wave() -> void:
+	var nm: String = MODES[MODES.map(func(m): return m.id).find(gm)].name
+	if gm in STREAM: hud.say(nm, {"three": "Go", "onecut": "Don't get touched", "train": "Pause to leave"}[gm]); music("battle" if gm != "onecut" else "shion"); snd("wave", 1, -4); return
+	if gm == "boss": _goto((wave - 1) % 2); _fill({["goro", "shion"][(wave - 1) % 2]: 1}); music(["boss", "shion"][(wave - 1) % 2]); return
+	_goto([0, 2, 1][((wave - 1) / 5) % 3]); var k := (wave / 5) % 2
+	if wave % 5 == 0: _fill({["shion", "goro"][k]: 1}); music(["shion", "boss"][k]); return
+	var q := {"ashigaru": 6 + wave / 2}
+	if wave > 1: q["spear"] = 2 + wave / 4
+	if wave > 2: q["archer"] = 1 + wave / 5
+	if wave > 3: q["ninja"] = 1 + wave / 2
+	if wave > 5: q["shield"] = 1 + wave / 4
+	if wave > 6: q["brute"] = wave / 7
+	_fill(q); hud.say("Wave %d" % wave, ["The shrine", "Swallow Lake", "The burning village"][zone]); music(["battle", "lake", "battle"][zone]); snd("wave", 1, -4)
+
+# modes where enemies keep coming until time or luck runs out
+func _stream(dt: float) -> void:
+	spawn_t -= dt; var want: int = {"three": 7 + int(run_t / 30), "onecut": mini(11, 4 + int(run_t / 12)), "train": 3}[gm] - (2 if touch and gm != "train" else 0)
+	if spawn_t <= 0 and remaining() < want:
+		spawn_t = .35; var pool := ["ashigaru", "ashigaru", "spear"]
+		if gm == "train" or run_t > 15: pool.append_array(["ninja", "ashigaru"])
+		if gm == "train" or run_t > 35: pool.append_array(["shield", "ninja", "archer"])
+		if gm != "train" and run_t > 60 and randf() < .06: pool = ["brute"]
+		_spawn(pool.pick_random())
+	if gm == "train": pl.hp = minf(pl.max_hp, pl.hp + dt * 40); pl.gauge = minf(100, pl.gauge + dt * 12)
+	if gm == "three" and run_t >= 180.0: time_up()
+
+func time_up() -> void:
+	pl.state = "cut"; pl.vel = Vector3.ZERO; pl.rig.play("chiburi", 1, .1); snd("ult1", .7); shake(.5); _over("Time", "")
+
 func _fill(w: Dictionary) -> void:
 	for k in w: for i in w[k]: queue.append(k)
 	queue.shuffle()
 
 func _travel() -> void:
 	if engaged: return
+	if zone == 2:
+		if thought < RUN_THOUGHTS.size() and pl.position.z < RUN_THOUGHTS[thought][0]: hud.think(RUN_THOUGHTS[thought][1]); snd("parry", .32, -10); thought += 1
+		if pl.position.distance_to(Mount.VIL) < 14.0: engaged = true; travel = false; wave_t = 0; spawn_t = .4; _fill({"ashigaru": 9, "spear": 2}); hud.say("The Burning Village", "Cut them down"); snd("wave"); shake(.3)
+		return
 	var c := Vector3(World.path_x(target_z()), 0, target_z()); var d: float = pl.position.distance_to(c)
 	if thought < THOUGHTS.size() and pl.position.z > THOUGHTS[thought][0]: hud.think(THOUGHTS[thought][1]); thought += 1
 	if pl.position.z > patrol_z and enemies.size() < 4 and target_z() - pl.position.z > 17.0:
@@ -243,7 +356,10 @@ func _travel() -> void:
 	elif wave == 10 and d < 13.0:
 		engaged = true; travel = false; zone = 1; _fill({"ninja": 7, "shield": 4, "spear": 4, "archer": 3, "brute": 1}); wave_t = 0; spawn_t = .9; hud.say("Swallow Lake", "Her students guard the ice"); snd("wave"); save.best = maxf(save.best, wave)
 
-func level() -> float: return 1.0 + maxf(0, wave - 1) * .09 + maxf(0, wave - 6) * .10
+func level(big := false) -> float:
+	if big: return {"boss": .7 + (wave - 1) * .16, "endless": .6 + (wave / 5 - 1) * .35}.get(gm, 1.0 + maxf(0, wave - 11) * .10)
+	if gm != "story": return {"endless": 1.0 + (wave - 1) * .11, "three": 1.0 + run_t / 200.0}.get(gm, 1.0)
+	return 1.0 + maxf(0, wave - 1) * .09 + maxf(0, wave - 6) * .10
 func remaining() -> int:
 	var c := queue.size()
 	for e in enemies: if not e.dead: c += 1
@@ -258,13 +374,13 @@ func _spawn(k: String, at = null) -> void:
 	p = clamp_pos(p)
 	if at != null: p = at
 	if big: p = ctr + Vector3(0, 0, -9 if pl.position.z > ctr.z - 2 and zone == 0 else 9)
-	var e := Enemy.new(); add_child(e); e.setup(self, k, p, level() if not big else 1.0 + maxf(0, wave - 11) * .10); enemies.append(e)
-	if not big and (elite_due and k in ["ashigaru", "spear", "ninja", "shield"]) or (wave > 6 and not big and randf() < .05): elite_due = false; e.make_elite()
+	var e := Enemy.new(); add_child(e); e.setup(self, k, p, level(big)); enemies.append(e)
+	if not big and (elite_due and k in ["ashigaru", "spear", "ninja", "shield"]) or ((wave > 6 or gm == "three") and not big and randf() < .05): elite_due = false; e.make_elite()
 	if k == "ninja" or (k in ["ashigaru", "shield"] and at == null and randf() < .35): e.drop = true; e.position.y = randf_range(8, 11); e.rig.play("drop", 1, .001); snd("whoosh", 1.2, -12)
-	else: fx.ring(p, 1.8 if not big else 5.0, Color(.8, .1, .25) if zone == 0 else Color(.2, .7, .9), .5); fx.dust(p, Vector3.ZERO, 4, Color(.3, .1, .3, .9) if zone == 0 else Color(.4, .75, .85, .9))
+	else: fx.ring(p, 1.8 if not big else 5.0, Color(.8, .1, .25) if zone != 1 else Color(.2, .7, .9), .5); fx.dust(p, Vector3.ZERO, 4, Color(.3, .1, .3, .9) if zone != 1 else Color(.4, .75, .85, .9))
 	if big:
 		boss = e; hud.boss_lag = 1; e.enter("roar"); e._diss(0); e.rig.play("roar" if k == "goro" else "x_hit", 1.0 if k == "goro" else .35, .1); snd("growl" if k == "goro" else "slowmo", .6 if k == "goro" else .8, 3); shake(.7); cine = 1.9
-		hud.say("Goro Iwakabe" if k == "goro" else "Shion of the Swallows", "The first name on the list" if k == "goro" else "The second name on the list")
+		hud.say("Goro Iwakabe" if k == "goro" else "Shion of the Swallows", ("The first name on the list" if k == "goro" else "The second name on the list") if gm == "story" else ("Boss %d" % wave if gm == "boss" else "Wave %d" % wave))
 		e.st = -.9; pl.state = "cut"; pl.vel = Vector3.ZERO; pl.rig.play("idle", 1, .2); var d: Vector3 = p - pl.position; yaw = atan2(-d.x, -d.z); pl.facing = yaw
 
 func cards_open() -> void:
@@ -288,12 +404,21 @@ func pick(i: int) -> void:
 	else: next_wave()
 
 func player_died() -> void:
-	snd("death"); shake(.9); gslow = 1.4; save.deaths += 1; _stats(); _bank()
-	mode = "dead"; mt = 0; hud.lt = 0; hud.lines = [DEATH[(int(save.deaths) - 1) % DEATH.size()]]; hud.stats.append("+%d ink" % earned); hud.mode = "dead"; music("title")
-	if bot: print("BOT died wave=%d t=%.0f kills=%d best_combo=%d up=%s boss_hp=%s" % [wave, run_t, kills, best_combo, pl.up, "%.2f" % (boss.hp / boss.max_hp) if boss else "-"])
+	snd("death"); shake(.9); gslow = 1.4; save.deaths += 1
+	if bot: print("BOT died gm=%s wave=%d t=%.0f kills=%d best_combo=%d up=%s boss_hp=%s" % [gm, wave, run_t, kills, best_combo, pl.up, "%.2f" % (boss.hp / boss.max_hp) if boss else "-"])
+	_over({"onecut": "One was enough", "endless": "The night goes on without you"}.get(gm, "The oath is not finished"), DEATH_ICE[int(save.deaths) % 3] if gm == "story" and wave >= 10 else DEATH[(int(save.deaths) - 1) % DEATH.size()])
+
+func _over(title: String, line: String) -> void:
+	_stats(); _bank(); mode = "dead"; mt = 0; hud.lt = 0; hud.dead_title = title; hud.lines = [line]; hud.mode = "dead"; music("title"); _mouse()
+	if earned > 0: hud.stats.append("+%d ink" % earned)
+	if hud.record: snd("buy")
 
 func place(w := -1) -> String:
 	if w < 0: w = wave
+	if gm != "story":
+		var m: Dictionary = MODES[MODES.map(func(x): return x.id).find(gm)]
+		return m.name if gm == "train" else "%s: %d %s" % [m.name, score(), m.unit]
+	if w <= 0: return "Fell in the burning village"
 	if w <= 5: return "Fell at the shrine, wave %d" % maxi(w, 1)
 	if w == 6: return "Fell to Goro at the shrine"
 	if w <= 9: return "Fell on the road, ambush %d of 3" % (w - 6)
@@ -309,7 +434,8 @@ func boss_died(e) -> void:
 	for o in enemies.duplicate(): if o != e and not o.dead: o._die(Vector3.UP, 2)
 	if bot: print("BOT beat " + e.kind + " t=%.0f hp=%.0f dmg_taken=%.0f combo=%d up=%s" % [run_t, pl.hp, run_dmg, best_combo, pl.up])
 	pl.state = "cut"; mode = "bossend"; mt = 0; music("title")
-	last_boss = e.kind; save.ink += 60; lock = null
+	last_boss = e.kind; save.ink += 60 if gm == "story" else 30; lock = null
+	if gm != "story": pl.hp = minf(pl.max_hp, pl.hp + 45); _save(); return
 	if e.kind == "goro": save.slam = true; has_slam = true
 	else: save.swallow = true; has_swallow = true
 	pl.hp = minf(pl.max_hp, pl.hp + 40); save.best = maxf(save.best, wave); _save()
@@ -335,6 +461,7 @@ func hit_arc(p: Vector3, f: Vector3, r: float, arc: float, dmg: float, kb: float
 
 func _hit(e, dmg: float, dir: Vector3, kb: float, launch: float, big: bool, count := true) -> void:
 	if pl.n("exec") and e.hp < e.max_hp * .34: dmg *= 1.0 + .6 * pl.n("exec")
+	if gm == "onecut": dmg = 9999.0
 	dmg *= randf_range(.92, 1.1); var crit := randf() < .1
 	if crit: dmg *= 1.75
 	var c: Vector3 = e.chest()
@@ -411,7 +538,7 @@ func take_token(e) -> bool:
 		var c := 0
 		for t in tokens: if t.kind == "archer": c += 1
 		if c >= 2: return false
-	elif tokens.size() >= 2 + wave / 2: return false
+	elif tokens.size() >= ({"onecut": 2 + int(run_t / 30), "three": 4, "train": 1}.get(gm, 2 + wave / 2)): return false
 	e.token = true; tokens.append(e); return true
 func give_token(e) -> void: e.token = false; tokens.erase(e)
 
@@ -464,20 +591,25 @@ func act(a: String) -> void:
 				"title":
 					if mt < .5: return
 					snd("pick")
-					if save.runs == 0: intro()
-					else: start_run(0)
-				"dead": if mt > .7: snd("pick"); start_run(0)
+					if save.runs == 0: start_mode(0)
+					else: act("modes")
+				"dead": if mt > .7: snd("pick"); restart()
+				"mount": if mt > .6: mount_go()
 				"win": if mt > .6: pl.state = "free"; after_boss = true; cards_open()
 				"lines":
 					if mt < .25: return
 					if hud.lt < hud.lines.size() * 1.15: hud.lt = 99.0; mt = 0
 					else: after_lines.call()
-		"road": if save.slam and mt > .4: snd("pick"); start_run(6)
+		"modes": if mt > .3 and mode in ["title", "dead"]: ret_mode = mode; mode = "modes"; hud.mode = "modes"; hud.sel = 0; mt = 0; snd("card"); _mouse()
+		"fresh": if mt > .3: start_mode(0, true)
+		"road": if save.slam and mt > .4: gm = "story"; snd("pick"); start_run(6)
 		"shrine": if mt > .3: ret_mode = mode; mode = "shrine"; hud.mode = "shrine"; hud.sel = 0; mt = 0; snd("card"); _mouse()
-		"back": if mode == "shrine": mode = ret_mode; hud.mode = ret_mode; mt = 1.0; _save(); _mouse()
+		"back": if mode in ["shrine", "modes"]: mode = ret_mode; hud.mode = ret_mode; mt = 1.0; _save(); _mouse()
 		"title": to_title()
 		"install": JavaScriptBridge.eval("window.t7nInstall && window.t7nInstall()")
-		_: if a.begins_with("buy"): _buy(int(a.substr(3)))
+		_:
+			if a.begins_with("buy"): _buy(int(a.substr(3)))
+			elif a.begins_with("mode") and mt > .25: start_mode(int(a.substr(4)))
 
 func _buy(i: int) -> void:
 	hud.sel = i; var m: Dictionary = META[i]; var l := int(save[m.id]); var c: int = m.cost * (l + 1)
@@ -487,7 +619,7 @@ func _buy(i: int) -> void:
 func _tap(p: Vector2) -> void:
 	for b in hud.btns: if b.rect.has_point(p): act(b.act); return
 	if mode == "cards": for i in hud.rects.size(): if hud.rects[i].has_point(p): pick(i); return
-	if mode in ["title", "dead", "win", "lines"]: act("go")
+	if mode in ["title", "dead", "win", "lines", "mount"]: act("go")
 
 func _touch(ev: InputEvent) -> void:
 	var p: Vector2 = ev.position if ev is InputEventScreenTouch or ev is InputEventScreenDrag else Vector2.ZERO
@@ -521,7 +653,7 @@ func _input(ev: InputEvent) -> void:
 		if mode == "play": yaw -= ev.relative.x * .0026 * save.sens; pitch = clampf(pitch - ev.relative.y * .0022 * save.sens, -.95, .35)
 		elif mode == "cards":
 			for i in hud.rects.size(): if hud.rects[i].has_point(hud.get_local_mouse_position()): hud.sel = i
-		elif mode == "shrine":
+		elif mode in ["shrine", "modes"]:
 			for i in hud.btns.size(): if hud.btns[i].rect.has_point(hud.get_local_mouse_position()) and i < META.size(): hud.sel = i
 		return
 	if ev.is_action_pressed("pause"):
@@ -529,7 +661,8 @@ func _input(ev: InputEvent) -> void:
 			"play": _pause(true)
 			"pause": _pause(false); get_viewport().set_input_as_handled()
 			"win", "dead": if mt > .5: to_title()
-			"shrine": act("back")
+			"shrine", "modes": act("back")
+			"mount", "lines": act("go")
 			"title": if mt > .5 and not OS.has_feature("web"): _save(); get_tree().quit()
 		return
 	if mode == "pause": return
@@ -546,13 +679,14 @@ func _input(ev: InputEvent) -> void:
 		elif ev.is_action_pressed("left"): hud.sel = posmod(hud.sel - 1, hud.cards.size())
 		elif ev.is_action_pressed("right"): hud.sel = posmod(hud.sel + 1, hud.cards.size())
 		elif go: pick(hud.sel)
-	elif mode == "shrine":
+	elif mode in ["shrine", "modes"]:
 		if ev.is_action_pressed("up") or ev.is_action_pressed("left"): hud.sel = posmod(hud.sel - 1, META.size())
 		elif ev.is_action_pressed("down") or ev.is_action_pressed("right"): hud.sel = posmod(hud.sel + 1, META.size())
-		elif go: _buy(hud.sel)
+		elif go: act(("buy%d" if mode == "shrine" else "mode%d") % hud.sel)
 	elif go: act("go")
 	elif ev.is_action_pressed("ult") and mode in ["title", "dead"]: act("shrine")
 	elif ev.is_action_pressed("slam") and mode in ["title", "dead"]: act("road")
+	elif ev.is_action_pressed("lock") and mode in ["title", "dead"]: act("modes")
 
 func _notification(w: int) -> void:
 	if w == NOTIFICATION_APPLICATION_FOCUS_OUT and mode == "play" and not bot: _pause(true)
@@ -578,7 +712,7 @@ func _process(rdt: float) -> void:
 		slow_t = maxf(0, slow_t + (rdt if rdt > .03 else -rdt * 2.0))
 		if slow_t > 4.0: slow_t = 0; save.gfx = false; _apply_settings(); toast("FASTER GRAPHICS")
 	for k in mus: mus[k].volume_db = move_toward(mus[k].volume_db, linear_to_db(maxf(.0001, save.music)) - 5 if k == mus_now else -60.0, dt * (45 if k != mus_now else 90)); if k != mus_now and mus[k].volume_db <= -59 and mus[k].playing: mus[k].stop()
-	if mode in ["pause", "cards", "lines", "shrine"]:
+	if mode in ["pause", "cards", "lines", "shrine", "modes"]:
 		if mode == "lines" and bot: _botlog(dt)
 		if mode == "cards" and bot and mt > .4: pick(randi() % hud.cards.size())
 		_screen(dt); return
@@ -603,18 +737,24 @@ func _process(rdt: float) -> void:
 	if lock and (not is_instance_valid(lock) or lock.dead or lock.position.distance_to(pl.position) > 22): lock = null
 	pl.tick(gdt, mv)
 	for e in enemies.duplicate(): if is_instance_valid(e): e.tick(edt)
+	if zone == 2 and mode != "dead" and (travel or mode == "mount"): pl.position.y = Mount.floor_y(pl.position) if mode == "play" else Mount.TOP + .16 - .16 * smoothstep(10.0, 11.0, mt)
+	if mode == "mount": _mount()
 	_separate(); _projectiles(gdt, edt); fx.tick(gdt, edt); world.tick(dt, pl.position)
 	if mode == "play":
 		run_t += gdt; wave_t += gdt; combo_t -= gdt
 		if combo_t <= 0: combo = 0
 		if travel: _travel()
-		if not queue.is_empty():
+		if gm in STREAM: _stream(edt)
+		elif not queue.is_empty():
 			spawn_t -= edt
 			if spawn_t <= 0 and enemies.size() < (7 + wave if wave < 6 else 10) - (3 if touch else 0): spawn_t = .32; _spawn(queue.pop_back())
-		elif engaged and boss == null and remaining() == 0 and pl.state != "dead" and gslow <= 0 and enemies.is_empty(): cards_open()
+		elif engaged and boss == null and remaining() == 0 and pl.state != "dead" and gslow <= 0 and enemies.is_empty():
+			if gm == "story" and wave == 0: after_village()
+			else: cards_open()
 		elif boss and boss.kind == "goro" and boss.phase2 and not boss.dead and wave_t > 1 and enemies.size() < 3 and randf() < edt * .12: _spawn("ashigaru")
 	elif mode == "bossend" and mt > 3.0:
 		if boss: boss.dead = true; boss.enter("dead"); boss = null
+		if gm != "story": pl.state = "free"; cards_open(); return
 		if last_boss == "goro": _lines(["His memory opens inside you.", "He is leaning on the shrine gate with all his weight.", "People are begging on the other side of it.", "He is weeping. He does not let go.", "*He was not keeping them in. He was keeping something from getting out."], _win)
 		else: _lines(["Her memory opens inside you.", "She was the fastest of them all, and she is running.", "Not from an army. There is no army.", "She looks back once, at a boy standing alone in the snow.", "*He is holding your sword."], _win)
 	elif mode == "dead" and bot and mt > 1.0: get_tree().quit()
@@ -667,7 +807,9 @@ func _camera(dt: float) -> void:
 	if mode == "title":
 		var a := sin(mt * .16) * .22
 		cam.fov = 40; cam.position = pl.position + Vector3(sin(a) * 3.9 - 1.25, 1.25 + sin(mt * .2) * .06, cos(a) * 3.9); cam.look_at(pl.position + Vector3(-1.2, 1.52, 0)); return
+	if mode == "mount" and mt < 10.0: _mount_cam(); return
 	if bot:
+		if zone == 2 and travel: var q: Vector3 = goal_point(pl.position) - pl.position; yaw = lerp_angle(yaw, atan2(-q.x, -q.z), 1 - exp(-dt * 3))
 		var t = nearest(pl.position, 60)
 		if t: var d: Vector3 = t.position - pl.position; yaw = lerp_angle(yaw, atan2(-d.x, -d.z), 1 - exp(-dt * 2)); 
 	var tgt: Vector3 = pl.position + Vector3(0, 1.45, 0); var dist := 4.9; var sh := .45
@@ -685,14 +827,22 @@ func _camera(dt: float) -> void:
 	trauma = maxf(0, trauma - dt * 1.7); var s := trauma * trauma; var T := Time.get_ticks_msec() * .001
 	var n := Vector3(sin(T * 71) + sin(T * 113), sin(T * 83) + sin(T * 97), 0) * .5 * s
 	var p := cam_p + B * Vector3(shoulder, .1, dist)
-	if not travel and sealed < 0: var c := Vector3.ZERO if zone == 0 else LAKE; var q := _in_circle(p, c, 24.0); p.x = q.x; p.z = q.z
+	if zone == 2 and travel: p.y = maxf(p.y, Mount.floor_y(p) + 1.9); for k in 3: var q := p.lerp(cam_p, .25 + k * .2); p.y += maxf(0, Mount.floor_y(q) + .7 - q.y)
+	elif not travel and sealed < 0: var q := _in_circle(p, arena(), 24.0 if zone != 2 else 20.0); p.x = q.x; p.z = q.z
 	elif absf(p.z - World.path_x(0)) > 24.0 and p.z < 183.0: p.x = clampf(p.x, World.path_x(p.z) - (2.7 if sealed < 0 else 9.6), World.path_x(p.z) + (2.7 if sealed < 0 else 9.6))
 	p.y = maxf(p.y, .35)
 	cam.position = p + B * (n * .28); cam.basis = Basis.looking_at(cam_p + B * Vector3(shoulder, .1, 0) - p) * Basis.from_euler(Vector3(n.y * .03, n.x * .03, n.x * .05))
+	if mode == "mount": cam.global_transform = fromcam.interpolate_with(cam.global_transform, smoothstep(10.0, 11.7, mt))
 	if cine > 0 and boss: # boss entrance
 		var f: Vector3 = boss.fwd(); var k: float = 1.0 - cine / 1.9; var sc: float = boss.D.scale; var sd := f.cross(Vector3.UP)
 		cam.position = boss.position + f * lerpf(3.0, 2.2, k) * sc + sd * lerpf(1.3, .7, k) * sc + Vector3(0, lerpf(.7, 1.35, k) * sc, 0); cam.look_at(boss.position + Vector3(0, 1.42 * sc, 0) + sd * -.35 * sc)
 	fovk = lerpf(fovk, 0, 1 - exp(-dt * 7)); cam.fov = 64 + fovk + clampf(pl.vel.length() - 7, 0, 12) * .7
+
+func _mount_cam() -> void:
+	var o: Vector3 = pl.position; var k: float
+	if mt < 4.2: k = smoothstep(-1.0, 5.5, mt); cam.fov = 42; cam.position = o + Vector3(lerpf(3.6, 2.2, k), lerpf(1.5, .9, k), lerpf(-6.2, -4.2, k)); cam.look_at(o + Vector3(-.5, .95, 0))
+	elif mt < 7.0: k = (mt - 4.2) / 2.8; cam.fov = 30; cam.position = o + Vector3(lerpf(-.95, -.7, k), .82, lerpf(-2.3, -1.9, k)); cam.look_at(o + Vector3(.1, .72, 0))
+	else: k = smoothstep(7.0, 10.2, mt); cam.fov = lerpf(46, 34, k); cam.position = o + Vector3(lerpf(.55, 1.1, k), lerpf(1.0, 2.7, k), lerpf(1.9, 3.4, k)); cam.look_at(o + Vector3(lerpf(.2, .4, k), lerpf(.5, -2.6, k), -14))
 
 func _screen(dt: float) -> void:
 	fxv.lines = move_toward(fxv.lines, .55 if pl.state == "dash" and mode == "play" else 0.0, dt * 2.6); fxv.invert = move_toward(fxv.invert, 0, dt * 7); fxv.hurt = move_toward(fxv.hurt, 0, dt * 2)
@@ -738,7 +888,8 @@ func _screens() -> void:
 	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
 	to_title(); hud.fade = 0; await wait.call(1.2); await snap.call("title")
 	hud.poster = true; await snap.call("poster"); hud.poster = false
-	intro(); hud.lt = 9; await snap.call("intro")
+	after_village(); hud.lt = 9; await snap.call("intro")
+	save.runs = 1; save.ck = {"wave": 11, "up": {"edge": 2}, "life": false}; save.b_three = 84; mt = 1; mode = "title"; act("modes"); hud.sel = 2; await snap.call("modes"); gm = "story"
 	start_run(0); pl.up = {"edge": 1}; cards_open(); hud.cards = [CARDS[0], CARDS[5], CARDS[13]]; hud.ct = 2; hud.fade = 0; await snap.call("cards")
 	mode = "play"; hud.mode = "play"; _pause(true); await snap.call("pause"); _pause(false)
 	for i in 7: _spawn("ashigaru"); enemies[-1].position = pl.position + Vector3(sin(i * .9) * 3.4, 0, -cos(i * .9) * 3.4); enemies[-1].enter("move"); enemies[-1]._diss(0)
@@ -746,8 +897,9 @@ func _screens() -> void:
 	hud.bt = 99; pl.gauge = 100; pl.inv = 9; pl.press("ult")
 	for q in [.12, .2, .3, .2, .1]: await wait.call(q); await snap.call("ult%d" % int(mt * 1000))
 	_clear(); pl.reset(); wave = 4; kills = 41; best_combo = 37; run_t = 183; pl.hp = 1; pl.inv = 0; pl.hurt(50, pl.position + Vector3.FORWARD); hud.lt = 3; await wait.call(1.6); await snap.call("dead")
+	start_run(10, save.ck); pl.inv = 0; pl.up = {}; save.m_life = 0; pl.hurt(500, pl.position + Vector3.FORWARD); hud.lt = 3; await wait.call(1.6); await snap.call("dead_ice")
 	_win(); await snap.call("win")
-	touch = true; start_run(10); pl.up = {}; mode = "play"; hud.mode = "play"; picks_left = 0; has_slam = true; hud.fade = 0
+	touch = true; start_run(9); pl.up = {}; mode = "play"; hud.mode = "play"; picks_left = 0; has_slam = true; hud.fade = 0
 	for i in 4: _spawn("ninja" if i % 2 else "shield"); enemies[-1].position = pl.position + Vector3(sin(i * .7 - 1) * 4.0, 0, cos(i * .7 - 1) * 4.0); enemies[-1].enter("move"); enemies[-1]._diss(0)
 	enemies[0].make_elite(); await wait.call(1.0); await snap.call("touch"); get_tree().quit()
 
@@ -760,9 +912,11 @@ func _inputtest() -> void:
 	var click := func(b):
 		for d in [true, false]: var e := InputEventMouseButton.new(); e.button_index = b; e.pressed = d; Input.parse_input_event(e)
 	var ok := func(n, c): print("TEST %s: %s" % ["pass" if c else "FAIL", n])
-	save.runs = 0
-	await wait.call(.8); ok.call("title", mode == "title"); god = true; click.call(1); await wait.call(.5); ok.call("intro", mode == "lines")
-	click.call(1); await wait.call(.5); click.call(1); await wait.call(.3); ok.call("run started", mode == "play" and wave == 1)
+	save.runs = 0; save.ck = {}
+	await wait.call(.8); ok.call("title", mode == "title"); god = true; click.call(1); await wait.call(1.5); ok.call("mountain opening", mode == "mount" and pl.position.y > 33 and pl.rig.clip == "meditate")
+	click.call(1); await wait.call(.3); ok.call("skip to the run down", mode == "play" and wave == 0 and travel); press.call(KEY_W, true); await wait.call(2.0); ok.call("runs down the slope", pl.position.z < -10 and pl.position.y < 32); press.call(KEY_W, false)
+	pl.position = Vector3(600, 0, -102); await wait.call(.3); ok.call("village fight starts", engaged and not travel and queue.size() + enemies.size() > 5); await wait.call(1.0); queue.clear(); for e in enemies: if not e.dead: e._die(Vector3.UP, 1)
+	await wait.call(3.0); ok.call("village lines", mode == "lines"); click.call(1); await wait.call(.4); click.call(1); await wait.call(.5); ok.call("card after the village", mode == "cards"); press.call(KEY_1, true); press.call(KEY_1, false); await wait.call(.4); ok.call("shrine reached", mode == "play" and wave == 1 and zone == 0 and pl.position.x < 100); pl.up = {}
 	var z: float = pl.position.z; press.call(KEY_W, true); await wait.call(.5); ok.call("W moves forward", pl.position.z < z - 1.5); press.call(KEY_W, false); await wait.call(.3)
 	click.call(1); await wait.call(.1); ok.call("left click attacks", pl.state == "atk" and pl.cur.clip == "atk1"); await wait.call(.25); click.call(1); await wait.call(.15); ok.call("combo continues", pl.cur.clip == "atk2")
 	await wait.call(1.3); click.call(2); await wait.call(.1); ok.call("right click rising cut", pl.cur.clip == "heavy"); await wait.call(1.0)
@@ -773,5 +927,15 @@ func _inputtest() -> void:
 	press.call(KEY_ESCAPE, true); press.call(KEY_ESCAPE, false); await wait.call(.2); ok.call("pause", mode == "pause" and pause_ui.visible); press.call(KEY_ESCAPE, true); press.call(KEY_ESCAPE, false); await wait.call(.2); ok.call("resume", mode == "play")
 	queue.clear(); for e in enemies: if not e.dead: e._die(Vector3.UP, 1)
 	await wait.call(3.0); ok.call("cards after a wave", mode == "cards"); press.call(KEY_1, true); press.call(KEY_1, false); await wait.call(.2); ok.call("card picked", mode == "play" and wave == 2 and pl.up.size() == 1)
+	pl.dash_max = 2
 	god = false; pl.inv = 0; pl.up = {}; pl.state = "free"; pl.hurt(500, Vector3.ZERO); await wait.call(1.5); ok.call("defeat screen", mode == "dead"); save.ink = 100; press.call(KEY_E, true); press.call(KEY_E, false); await wait.call(.2); ok.call("shrine opens", mode == "shrine"); press.call(KEY_ENTER, true); press.call(KEY_ENTER, false); await wait.call(.1); ok.call("upgrade bought", save.m_hp == 1 and save.ink == 60); press.call(KEY_ESCAPE, true); press.call(KEY_ESCAPE, false); await wait.call(.2); click.call(1); await wait.call(.1); ok.call("instant restart", mode == "play" and wave == 1 and pl.hp == 112)
+	god = false; start_run(9); picks_left = 0; pl.up = {"edge": 2, "step": 1}; mode = "play"; next_wave(); ok.call("lake checkpoint saved", int(save.ck.wave) == 10 and save.ck.up.edge == 2); wave = 10; save.ck.wave = 10; await wait.call(.3); ok.call("lake fight", zone == 1 and wave == 10)
+	pl.inv = 0; pl.up = {}; life_used = true; pl.hurt(900, Vector3.ZERO); await wait.call(1.5); ok.call("dead on the ice", mode == "dead"); click.call(1); await wait.call(.3); ok.call("restart on the ice", mode == "play" and wave == 10 and zone == 1 and pl.position.z > 190 and pl.n("edge") == 2 and pl.dash_max >= 3)
+	var ink0: float = save.ink; pl.inv = 0; pl.up = {}; life_used = true; pl.hurt(900, Vector3.ZERO); ok.call("no ink for doing nothing", save.ink == ink0); await wait.call(1.0)
+	_save(); save.ck = {}; bot = false; _load(); ok.call("checkpoint survives a restart of the game", not save.ck.is_empty() and int(save.ck.wave) == 10); to_title(); await wait.call(.8); click.call(1); await wait.call(.5); ok.call("modes menu", mode == "modes")
+	for i in range(1, 6):
+		start_mode(i); await wait.call(.2)
+		while mode == "cards": mt = 1; pick(0)
+		await wait.call(2.5); ok.call("mode " + gm, mode == "play" and (enemies.size() > 0 or boss != null) and wave == 1); pl.inv = 0; pl.state = "free"; life_used = true; pl.up = {}; if gm == "three": run_t = 179.9
+		pl.hurt(900 if gm != "onecut" else 1, Vector3.ZERO); await wait.call(1.2); ok.call("ends " + gm, mode == ("dead" if gm != "train" else "play"))
 	get_tree().quit()

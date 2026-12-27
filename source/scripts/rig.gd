@@ -21,7 +21,7 @@ var tumble := 0.0; var from_tumble := 0.0 # degrees around the hips, + is backwa
 var phase := 0.0
 var run_amt := 1.0
 var lean := 0.0
-var kind := ""
+var kind := ""; var facem: ShaderMaterial
 var lean_v := Vector2.ZERO; var lean_p := Vector2.ZERO; var lean_t := Vector2.ZERO # springy body tilt (x forward, y sideways)
 var look := 0.0; var look_c := 0.0; var punch := 0.0; var punch_v := 0.0
 static var noise_tex: Texture2D
@@ -53,7 +53,7 @@ func setup(k: String) -> void:
 	if k == "jin" or k == "shion":
 		var ba := BoneAttachment3D.new(); sk.add_child(ba); ba.bone_name = "head"
 		var f := MeshInstance3D.new(); f.mesh = C.face_mesh()
-		var fm := ShaderMaterial.new(); fm.shader = load("res://shaders/face.gdshader"); fm.set_shader_parameter("tex", load("res://art/face.png" if k == "jin" else "res://art/face2.png"))
+		var fm := ShaderMaterial.new(); facem = fm; fm.shader = load("res://shaders/face.gdshader"); fm.set_shader_parameter("tex", load("res://art/face.png" if k == "jin" else "res://art/face2.png"))
 		f.material_override = fm; ba.add_child(f)
 	_eval(0.0); _apply()
 
@@ -62,6 +62,8 @@ func play(name_: String, spd := 1.0, bl := 0.1, restart := true) -> void:
 		speed = spd; return
 	from_q = cur_q.duplicate(); from_p = cur_p; from_spin = wrapf(spin, -180, 180); from_tumble = wrapf(tumble, -180, 180)
 	clip = name_; t = 0.0; speed = spd; blend = bl; bt = 0.0
+
+func eyes(open_: bool) -> void: if facem: facem.set_shader_parameter("tex", load("res://art/face.png" if open_ else "res://art/face_shut.png"))
 
 func length() -> float:
 	return CLIPS[clip][-1][0] if CLIPS.has(clip) else 1.0
@@ -249,7 +251,23 @@ static func _make_clips() -> void:
 	CLIPS["lie"][1][1] = CLIPS["lie"][0][1]
 	CLIPS["getup"] = [[0.0, CLIPS["lie"][0][1]], [.45, kn], [.8, guard]]
 	CLIPS["roar"] = [[0.0, guard], [.3, _mix(guard, {"pos": V.call(0, -.2, 0), "spine": [-24, 0, 0], "chest": [-20, 0, 0], "uaR": [40, 30, 0], "uaL": [40, -30, 0]})], [.6, _mix(guard, {"hips": [4, 0, 0], "spine": [14, 0, 0], "chest": [16, 0, 0], "head": [20, 0, 0], "uaR": [30, -30, 70], "faR": [50, 0, 0], "uaL": [30, 30, -70], "faL": [50, 0, 0]})], [1.5, _mix(guard, {"hips": [4, 0, 0], "spine": [16, 0, 0], "chest": [18, 0, 0], "head": [24, 0, 0], "uaR": [30, -30, 74], "faR": [50, 0, 0], "uaL": [30, 30, -74], "faL": [50, 0, 0]})], [1.9, guard]]
+	_sit_clips(guard, kn)
 	_more_clips(guard, guard2, lungeL, lungeR, {"a1w": a1w, "a1s": a1s, "a1f": a1f, "a2w": a2w, "a2s": a2s, "a2f": a2f, "a3w": a3w, "a3s": a3s, "a4w": a4w, "a4s": a4s, "h0": h0, "h1": h1, "s0": s0, "u0": u0, "hu": hu, "kn": kn, "f0": f0, "f1": f1, "lie": CLIPS["lie"][0][1]})
+
+# cross-legged with the sword across the knees; the leg angles come from the directions the limbs should point in
+static func _eul(b: Basis) -> Array: var e := b.get_euler(); return [rad_to_deg(e.x), rad_to_deg(e.y), rad_to_deg(e.z)]
+static func _sit_clips(guard: Dictionary, kn: Dictionary) -> void:
+	var sit := {"pos": Vector3(0, -.80, 0), "hips": [-4, 0, 0], "spine": [2, 0, 0], "chest": [4, 0, 0], "neck": [-4, 0, 0], "head": [-8, 0, 0]}
+	for k in [-1, 1]:
+		var d := Vector3(.78 * k, -.02 - .05 * (k + 1), -.62).normalized(); var f := Vector3(-.62 * k, .10 if k < 0 else -.02, -.78); f = (f - d * f.dot(d)).normalized(); var s := "L" if k < 0 else "R"
+		sit["th" + s] = _eul(Basis((-d).cross(f), -d, f)); sit["sh" + s] = [-132 + 6 * k, 0, 0]; sit["ft" + s] = [-30, 0, 0]
+	sit.merge({"uaL": [20, 8, -14], "faL": [66, -26, 0], "haL": [0, 0, 0], "uaR": [16, -8, 14], "faR": [62, 18, 0]}, true)
+	var up := E(4, 0, 0) * E(16, -8, 14) * E(62, 18, 0) # turn the hand so that the blade lies level across the knees
+	var blade: Quaternion = Quaternion(Vector3(0, 0, -1), Vector3(-.97, .10, -.22).normalized()); sit["haR"] = _eul(Basis(up.inverse() * blade))
+	var br := _mix(sit, {"chest": [7, 0, 0], "head": [-10, 0, 0]})
+	CLIPS["meditate"] = [[0.0, sit, true], [2.2, br], [4.4, sit]]
+	CLIPS["wake"] = [[0.0, sit], [.7, _mix(sit, {"chest": [-2, 0, 0], "head": [10, 0, 0]})], [3.0, _mix(sit, {"chest": [-2, 0, 0], "head": [10, 0, 0]})]]
+	CLIPS["stand"] = [[0.0, _mix(sit, {"head": [10, 0, 0]})], [.75, kn], [1.5, guard], [1.8, guard]]
 
 static func _more_clips(guard: Dictionary, guard2: Dictionary, lungeL: Dictionary, lungeR: Dictionary, k: Dictionary) -> void:
 	# ---- second sword string: rising backhand, lunge, heel kick, somersault cut

@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" data-v="0.3.0-271c4b4c">
+<html lang="en" data-v="0.4.0-46324d0d">
 <head>
 <meta charset="utf-8">
 <title>The Seventh Name</title>
@@ -34,7 +34,7 @@ button{font:inherit;color:#fff;background:#b3172f;border:0;padding:12px 22px;min
 <div id="load"><div id="row"><span id="msg">Loading</span><button id="get" hidden>Download the app</button></div><div id="bar"><i></i></div></div>
 <div id="turn"><i></i><span>Turn your phone sideways to play</span><button id="get2" hidden>Download the app</button></div>
 <div id="how" role="dialog" aria-modal="true"><div><h2 id="hh">Put the game on your phone</h2><ol id="steps"></ol><button id="ok">Got it</button></div></div>
-<script src="game-0.3.0-271c4b4c/index.js"></script>
+<script src="game-0.4.0-46324d0d/index.js"></script>
 <script>
 (function(){
 var $=function(i){return document.getElementById(i)},UA=navigator.userAgent,ANDROID=/Android/.test(UA),IOS=/iPhone|iPad|iPod/.test(UA)||(/Mac/.test(UA)&&navigator.maxTouchPoints>1);
@@ -57,7 +57,7 @@ var busy=false;
 window.t7nCanInstall=function(){return!app};
 window.t7nInstall=async function(){if(busy)return;busy=true;try{for(var i=0;i<8&&!offer&&!IOS;i++)await new Promise(function(r){setTimeout(r,100)});if(offer){var a=offer;offer=null;await a.prompt()}else how()}catch(e){how()}busy=false};
 ["get","get2"].forEach(function(i){$(i).hidden=!!app;$(i).onclick=window.t7nInstall});
-var cfg={"args": [], "canvasResizePolicy": 2, "emscriptenPoolSize": 8, "ensureCrossOriginIsolationHeaders": true, "executable": "game-0.3.0-271c4b4c/index", "experimentalVK": false, "fileSizes": {"game-0.3.0-271c4b4c/index.pck": 4196532, "game-0.3.0-271c4b4c/index.wasm": 38057390}, "focusCanvas": true, "gdextensionLibs": [], "godotPoolSize": 4, "mainPack": "game-0.3.0-271c4b4c/index.pck"},bar=$("bar").firstChild,engine=new Engine(cfg);
+var cfg={"args": [], "canvasResizePolicy": 2, "emscriptenPoolSize": 8, "ensureCrossOriginIsolationHeaders": true, "executable": "game-0.4.0-46324d0d/index", "experimentalVK": false, "fileSizes": {"game-0.4.0-46324d0d/index.pck": 4241548, "game-0.4.0-46324d0d/index.wasm": 38057390}, "focusCanvas": true, "gdextensionLibs": [], "godotPoolSize": 4, "mainPack": "game-0.4.0-46324d0d/index.pck"},bar=$("bar").firstChild,engine=new Engine(cfg);
 function fail(t){$("msg").textContent=t}
 var miss=Engine.getMissingFeatures({threads:false});
 if(miss.length){fail("This browser is missing something the game needs: "+miss.join(", "));return}

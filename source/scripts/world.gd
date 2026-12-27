@@ -9,6 +9,8 @@ var hall_light: OmniLight3D
 var skym: ShaderMaterial; var env: Environment; var sun: DirectionalLight3D; var leaves: CPUParticles3D; var mistm: ShaderMaterial; var cool := 0.0; var win_col := "ffb060"; var burning := true; var gates := []; var forest; var flies: CPUParticles3D
 const Forest = preload("res://scripts/forest.gd")
 const HOT := {"hor": Vector3(.30, .34, .20), "mid": Vector3(.05, .17, .17), "top": Vector3(.015, .05, .09), "glo": Vector3(.60, .26, .05), "halo": Vector3(.42, .40, .16), "ma": Vector3(1, .93, .70), "mb": Vector3(.92, .76, .48), "c1": Vector3(.07, .19, .18), "c2": Vector3(.03, .10, .12)}
+const MTN := {"hor": Vector3(.46, .17, .16), "mid": Vector3(.12, .09, .25), "top": Vector3(.02, .03, .12), "glo": Vector3(.85, .28, .05), "halo": Vector3(.20, .22, .42), "ma": Vector3(.96, .95, 1), "mb": Vector3(.76, .78, .92), "c1": Vector3(.24, .11, .20), "c2": Vector3(.10, .06, .16)}
+const Mount = preload("res://scripts/mount.gd"); var mount
 const FOG := Color(.13, .33, .27)
 const COLD := {"hor": Vector3(.10, .42, .52), "mid": Vector3(.04, .14, .30), "top": Vector3(.012, .03, .11), "glo": Vector3(.05, .22, .26), "halo": Vector3(.10, .32, .42), "ma": Vector3(.86, .97, 1), "mb": Vector3(.58, .80, .90), "c1": Vector3(.05, .18, .30), "c2": Vector3(.02, .07, .17)}
 static func path_x(z: float) -> float: return 7.0 * sin((z - 20.0) * PI / 80.0) if z > 20.0 and z < 180.0 else 0.0
@@ -37,6 +39,7 @@ func _ready() -> void:
 		if absf(a) > 2.7: continue
 		_lantern(Vector3(sin(a) * 19.6, 0, cos(a) * 19.6))
 	forest = Forest.new(); add_child(forest); forest.setup(self)
+	burning = true; mount = Mount.new(); add_child(mount); mount.setup(self)
 	snow = _particles(150, Color(.80, .95, .70, 1), .02, Vector3(16, 1, 16), Vector3(-.6, -1.6, .3), 7.0, 8.0)
 	add_child(snow)
 	leaves = _particles(90, Color(.85, .1, .2), .11, Vector3(15, 2, 15), Vector3(-1.1, -.9, .5), 8.0, 6.0); leaves.angular_velocity_min = -160; leaves.angular_velocity_max = 160; leaves.angle_max = 360; leaves.tangential_accel_min = -.6; leaves.tangential_accel_max = .6
@@ -250,7 +253,18 @@ func _mist() -> void:
 	for y in [.35, .8]:
 		var g := MeshInstance3D.new(); var pm := PlaneMesh.new(); pm.size = Vector2(110, 330); g.mesh = pm; g.position = Vector3(0, y, 105); g.material_override = mistm; g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(g)
 
+func _mtn(focus: Vector3) -> void: # colours of the mountain and the burning village
+	mount.tick(focus)
+	if cool < 0: return
+	cool = -1.0; mount.visible = true; snow.visible = false; flies.visible = false; leaves.color = Color(.9, .25, .12)
+	for k in MTN: skym.set_shader_parameter(k, MTN[k])
+	skym.set_shader_parameter("moon", Vector3(-.95, .52, -.75)); skym.set_shader_parameter("aurora", 0.0)
+	sun.light_color = Color("c6d0ff"); sun.rotation_degrees = Vector3(-34, -128, 0)
+	env.fog_light_color = Color(.24, .13, .22); env.fog_depth_begin = 34; env.fog_depth_end = 230; env.fog_density = .62; mat.set_shader_parameter("rim_col", Color(1, .55, .3))
+
 func tick(dt: float, focus: Vector3) -> void:
+	if focus.x > 300.0: leaves.position = Vector3(focus.x, focus.y + 6, focus.z); _mtn(focus); return
+	if cool < 0: cool = 9.0; mount.visible = false; snow.visible = true; flies.visible = true; env.fog_depth_begin = 16; env.fog_depth_end = 95; env.fog_density = .80
 	snow.position = Vector3(focus.x, 8, focus.z); leaves.position = Vector3(focus.x, 6, focus.z); flies.position = Vector3(focus.x, 1.7, focus.z); forest.tick(focus)
 	hall_light.light_energy = 1.1 + .2 * sin(Time.get_ticks_msec() * .011) * sin(Time.get_ticks_msec() * .0047)
 	var t := smoothstep(35.0, 140.0, focus.z)
@@ -265,7 +279,7 @@ func tick(dt: float, focus: Vector3) -> void:
 
 func quality(high: bool, phone: bool) -> void:
 	mat.next_pass = line if high and not phone else null # phones keep ink lines on the fighters only
-	for i in props: i.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if high and not phone else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; i.visibility_range_end = 0.0 if not phone else 95.0
+	for i in props: i.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if high and not phone else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; i.visibility_range_end = 0.0 if not phone or i.get_parent() == mount else 95.0
 	sun.shadow_enabled = high or not phone; snow.amount = 260 if high and not phone else 90; leaves.amount = 90 if high and not phone else 35
-	env.glow_enabled = high or not phone; forest.quality(high, phone); flies.amount = 46 if not phone else 18
+	env.glow_enabled = high or not phone; forest.quality(high, phone); mount.quality(high, phone); flies.amount = 46 if not phone else 18
 	RenderingServer.directional_shadow_atlas_set_size(2048 if not phone else 1024, true)

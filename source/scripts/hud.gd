@@ -3,7 +3,7 @@ var g; var brush: Font; var ui5: Font; var ui7: Font; var kan: Font
 const INK := Color("120816"); const PAPER := Color("f4eee6"); const RED := Color("e0203a"); const GOLD := Color("ffc857")
 var hp_lag := 1.0; var boss_lag := 1.0; var banner := ""; var banner_sub := ""; var bt := 99.0; var toast := ""; var tt := 99.0
 var mode := "title"; var lines := []; var lt := 0.0; var sel := 0; var cards := []; var ct := 0.0; var kflash := 99.0
-var poster := false; var combo_pop := 0.0; var fade := 1.0; var stats := []; var rects := []; var btns := []; var pad_btns := []; var cutin := 9.0; var thought := ""; var tht := 99.0; var face: Texture2D
+var record := false; var dead_title := "The oath is not finished"; var poster := false; var combo_pop := 0.0; var fade := 1.0; var stats := []; var rects := []; var btns := []; var pad_btns := []; var cutin := 9.0; var thought := ""; var tht := 99.0; var face: Texture2D
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT); mouse_filter = MOUSE_FILTER_IGNORE
@@ -63,7 +63,9 @@ func _draw() -> void:
 		"dead": _dead(W, H)
 		"win": _win(W, H)
 		"shrine": _shrine(W, H)
-	if cutin < .72 and mode == "play": _cutin(W, H)
+		"modes": _modes(W, H)
+		"mount": _mountain(W, H)
+	if cutin < .72 and mode in ["play", "mount"]: _cutin(W, H)
 	if kflash < .5:
 		var a := 1.0 - smoothstep(.3, .5, kflash)
 		T(brush, Vector2(W * .5, H * .5 + 210), "七", 620, Color(RED, a * .9), 1)
@@ -85,7 +87,7 @@ func _play(W: float, H: float) -> void:
 		T(ui7, Vector2(48 + pl.dash_max * 24 + 6, 141), ("IRON GATE [%s]" % g.key("slam") if not g.touch else "IRON GATE") if rdy else "IRON GATE %d" % ceil(pl.slam_cd), 18, GOLD if rdy else Color("8d7f98"), 0, 6)
 	# wave
 	T(ui7, Vector2(W - 40, 62), g_place(), 36, PAPER, 2, 8)
-	if g.boss == null and g.engaged: T(ui5, Vector2(W - 40, 88), "%d left" % g.remaining(), 20, Color(PAPER, .85), 2, 6)
+	if g.boss == null and g.engaged and not g.gm in g.STREAM: T(ui5, Vector2(W - 40, 88), "%d left" % g.remaining(), 20, Color(PAPER, .85), 2, 6)
 	T(ui5, Vector2(W - 40, 112), "%d slain" % g.kills, 18, Color(PAPER, .6), 2, 6)
 	# combo
 	if g.combo >= 3:
@@ -100,12 +102,10 @@ func _play(W: float, H: float) -> void:
 		bar(Vector2(W * .25, H - 58), bw, 15, g.boss.hp / g.boss.max_hp, boss_lag, Color("ff7a26") if not g.boss.phase2 else RED, 10)
 	if g.travel and not g.engaged:
 		var gz: float = g.target_z(); var dz: float = absf(gz - g.pl.position.z)
-		T(ui7, Vector2(W * .5, 60 if not g.touch else 96), "%s   %d m" % ["Follow the road" if g.wave < 10 else "Swallow Lake", int(dz)], 24, GOLD, 1, 8)
+		T(ui7, Vector2(W * .5, 60 if not g.touch else 96), "%s   %d m" % ["Run to the village" if g.zone == 2 else "Follow the road" if g.wave < 10 else "Swallow Lake", int(dz)], 24, GOLD, 1, 8)
 		var gp: Vector3 = g.goal_point(g.pl.position) - g.pl.position; var an: float = wrapf(atan2(-gp.x, -gp.z) - g.yaw, -PI, PI); var c := Vector2(W * .5, 92 if not g.touch else 126); var u := Vector2(-sin(an), -cos(an)); var v2 := Vector2(-u.y, u.x)
 		P([c + u * 15, c + v2 * 10 - u * 8, c - u * 3, c - v2 * 10 - u * 8], GOLD)
-	if tht < 5.0:
-		var a := clampf(tht * 3, 0, 1) * clampf((5.0 - tht) * 2, 0, 1)
-		T(brush, Vector2(W * .5, H - 96), thought, 27, Color(PAPER, a), 1, 10)
+	_think(W, H)
 	if g.lock and is_instance_valid(g.lock) and not g.cam.is_position_behind(g.lock.chest()):
 		var q: Vector2 = g.cam.unproject_position(g.lock.chest()); var r := 20.0 + 3.0 * sin(Time.get_ticks_msec() * .008)
 		for k in 4: var d := Vector2.RIGHT.rotated(k * PI * .5 + PI * .25); var n := Vector2(-d.y, d.x); P([q + d * r, q + d * (r + 11) + n * 7, q + d * (r + 11) - n * 7], GOLD)
@@ -125,10 +125,35 @@ func _play(W: float, H: float) -> void:
 		brushband(by, 128 if banner_sub != "" else 96, .86 * a, clampf(bt * 5, .01, 1))
 		T(brush, Vector2(W * .5, by + (12 if banner_sub != "" else 22)), banner, 62, Color(PAPER, a), 1)
 		if banner_sub != "": T(ui5, Vector2(W * .5, by + 46), banner_sub, 22, Color(GOLD, a), 1)
-	if g.wave == 1 and mode == "play" and g.wave_t < 16 and not g.touch:
-		var a := 1.0 - smoothstep(14, 16, g.wave_t)
+	if ((g.wave in [0, 1] and g.wave_t < 16 and g.engaged) or g.gm == "train") and mode == "play" and not g.touch:
+		var a := 1.0 - smoothstep(14, 16, g.wave_t if g.gm != "train" else 0.0)
 		var tips: String = "%s  attack      %s  rising cut      %s  dodge      %s  parry      %s  oath strike" % [g.key("light"), g.key("heavy"), g.key("dodge"), g.key("parry"), g.key("ult")]
 		T(ui7, Vector2(W * .5, H - 58), tips, 22, Color(PAPER, a), 1, 8); T(ui5, Vector2(W * .5, H - 30), "After a rising cut lands, attack again to follow them into the air.", 20, Color(GOLD, a), 1, 8)
+
+func _think(W: float, H: float) -> void:
+	if tht > 5.0 or thought == "": return
+	T(brush, Vector2(W * .5, H - 96), thought, 27, Color(PAPER, clampf(tht * 3, 0, 1) * clampf((5.0 - tht) * 2, 0, 1)), 1, 10)
+
+func _mountain(W: float, H: float) -> void:
+	var b := 62.0 * (1.0 - smoothstep(10.4, 11.6, g.mt))
+	draw_rect(Rect2(0, 0, W, b), Color.BLACK); draw_rect(Rect2(0, H - b, W, b), Color.BLACK); _think(W, H)
+	if g.mt > 1.5 and g.mt < 10.0: T(ui5, Vector2(W - 36, H - 24), "%s  skip" % g.key("light"), 19, Color(PAPER, .6), 2)
+
+func _modes(W: float, H: float) -> void:
+	draw_rect(Rect2(Vector2.ZERO, size), Color(.03, .01, .05, .86))
+	T(brush, Vector2(W * .5, 92), "Choose your night", 50, PAPER, 1, 8); T(ui5, Vector2(W * .5, 130), "Every mode earns ink for the shrine, except training.", 20, Color(PAPER, .7), 1)
+	var cw := 360.0; var ch := 176.0; var ice: bool = not g.save.ck.is_empty()
+	for i in g.MODES.size():
+		var m: Dictionary = g.MODES[i]; var p := Vector2(W * .5 - cw * 1.5 - 20 + (i % 3) * (cw + 20), 162 + (i / 3) * (ch + 18)); btns.append({"rect": Rect2(p, Vector2(cw, ch)), "act": "mode%d" % i})
+		if i == sel: P([p + Vector2(-5, -5), p + Vector2(cw + 6, -6), p + Vector2(cw + 5, ch + 5), p + Vector2(-6, ch + 6)], GOLD)
+		P([p, p + Vector2(cw, -2), p + Vector2(cw, ch), p + Vector2(-2, ch)], PAPER); P([p, p + Vector2(98, 0), p + Vector2(88, ch), p + Vector2(-2, ch)], INK)
+		T(brush, p + Vector2(46, 106), m.kan, 66, RED, 1); T(brush, p + Vector2(112, 42), m.name, 27, INK); var y := 74.0
+		for l in _wrap(m.desc if i > 0 or not ice else "Continue on the ice, with the oaths you had there.", cw - 130, 19): T(ui5, p + Vector2(112, y), l, 19, Color("3c2f42")); y += 24
+		if m.has("best"): T(ui7, p + Vector2(112, 152), "Best: %d %s" % [g.save[m.best], m.unit] if g.save[m.best] > 0 else "Not played yet", 20, Color("8a1428"))
+		elif i == 0: T(ui7, p + Vector2(112, 152), "Continue" if ice else "Begin", 20, Color("8a1428"))
+	var yb := 162 + 2 * (ch + 18) + 18; var x := W * .5 - (230.0 if ice else 60.0)
+	if ice: x += btn(Vector2(x, yb), "Story from the mountain", "fresh", Color("241530"), 24)
+	btn(Vector2(x, yb), "Back", "back", Color("8a1428"), 24)
 
 func _title(W: float, H: float) -> void:
 	var gr := 48
@@ -138,7 +163,7 @@ func _title(W: float, H: float) -> void:
 	T(ui5, Vector2(90, H * .30 + 142), "Kill the seven who destroyed your clan.", 24, Color(PAPER, .85), 0, 6)
 	if poster: return
 	var bl := .65 + .35 * sin(Time.get_ticks_msec() * .004)
-	T(ui7, Vector2(90, H * .66), ("%s to begin" % g.key("light")) if g.save.runs == 0 else ("%s to rise again" % g.key("light")), 32, Color(GOLD, bl), 0, 8)
+	T(ui7, Vector2(90, H * .66), ("%s to begin" % g.key("light")) if g.save.runs == 0 else ("%s to play" % g.key("light")), 32, Color(GOLD, bl), 0, 8)
 	var y := H * .72
 	if not g.touch:
 		for l in ["%s  move     %s  look     %s  lock on" % ["WASD" if not g.pad else "Left stick", "Mouse" if not g.pad else "Right stick", g.key("lock")], "%s  attack     %s  rising cut     %s  dodge" % [g.key("light"), g.key("heavy"), g.key("dodge")], "%s  parry     %s  oath strike     %s  %s" % [g.key("parry"), g.key("ult"), g.key("pause"), "quit" if not OS.has_feature("web") else "pause"]]:
@@ -147,16 +172,21 @@ func _title(W: float, H: float) -> void:
 	if g.save.runs > 0: T(ui5, Vector2(W - 50, H - 40), "%d slain in all      Defeats %d" % [g.save.kills, g.save.deaths], 20, Color(PAPER, .8), 2, 6)
 
 func btn(p: Vector2, txt: String, act: String, col := Color("241530"), sz := 22) -> float:
-	if g.touch and act != "back": sz = 30; p.y -= 14
+	if g.touch and not act in ["back"] and mode != "modes": sz = 30; p.y -= 14
 	var w := ui7.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, sz).x + 38; var r := Rect2(p, Vector2(w, sz * 2.0)); var hot: bool = r.has_point(get_local_mouse_position()) and not g.touch
 	P([p + Vector2(7, 0), p + Vector2(w + 7, 0), p + Vector2(w, r.size.y), p + Vector2(0, r.size.y)], RED if hot else Color(col, .94)); T(ui7, p + Vector2(w * .5 + 3, r.size.y * .5 + sz * .36), txt, sz, PAPER, 1)
 	btns.append({"rect": r, "act": act}); return w + 16
 
 func _menu_btns(p: Vector2) -> void:
+	var x0 := p.x
 	var k := func(a): return "" if g.touch else "   [%s]" % g.key(a)
+	if mode == "dead":
+		if g.gm == "story" and g.wave >= 10: p.x += btn(p, "Start over", "fresh")
+		p.x += btn(p, "Modes%s" % k.call("lock"), "modes")
 	if g.save.runs > 0: p.x += btn(p, "Shrine: %d ink%s" % [g.save.ink, k.call("ult")], "shrine", Color("8a1428") if can_buy() else Color("241530"))
 	if g.save.slam: p.x += btn(p, "Start on the road%s" % k.call("slam"), "road")
 	if web_dl and mode == "title": p.x += btn(p, "Download the app", "install", Color("8a5a10"))
+	menu_w = p.x - x0 - 16
 
 var web_dl: bool = OS.has_feature("web") and str(JavaScriptBridge.eval("window.t7nCanInstall && window.t7nCanInstall() ? 'yes' : 'no'")) == "yes"
 
@@ -166,6 +196,13 @@ func can_buy() -> bool:
 
 func g_place() -> String:
 	var w: int = g.wave
+	match g.gm:
+		"boss": return "BOSS %d" % maxi(w, 1)
+		"three": var t := maxi(0, int(ceil(180.0 - g.run_t))); return "%d:%02d" % [t / 60, t % 60]
+		"onecut": return "ONE CUT"
+		"train": return "TRAINING"
+		"endless": return "WAVE %d" % maxi(w, 1)
+	if w <= 0: return "THE VILLAGE"
 	if w <= 5: return "WAVE %d" % maxi(w, 1)
 	if w == 6: return "GORO"
 	if w <= 9: return "ROAD %d of 3" % (w - 6)
@@ -265,12 +302,18 @@ func _dead(W: float, H: float) -> void:
 	draw_rect(Rect2(Vector2.ZERO, size), Color(.05, .0, .02, .55 * clampf(lt * 2, 0, 1)))
 	var a := clampf(lt * 2.5 - .5, 0, 1)
 	brushband(H * .36, 170, .88 * a, clampf(lt * 3, .01, 1))
-	T(brush, Vector2(W * .5, H * .36 + 6), "The oath is not finished", 58, Color(RED, a), 1)
+	T(brush, Vector2(W * .5, H * .36 + 6), dead_title, 58, Color(RED, a), 1)
 	T(brush, Vector2(W * .5, H * .36 + 52), lines[0] if lines.size() else "", 25, Color(PAPER, a), 1)
 	var y := H * .56
 	for s in stats: T(ui7, Vector2(W * .5, y), s, 24, Color(PAPER, a), 1, 7); y += 32
-	T(ui7, Vector2(W * .5, H * .80), "%s  rise again" % g.key("light") if not g.touch else "Tap to rise again", 34, Color(GOLD, a * (.65 + .35 * sin(lt * 5))), 1, 9)
-	if a > .5: _menu_btns(Vector2(W * .5 - (330.0 if g.save.slam else 150.0), H * .86))
+	T(ui7, Vector2(W * .5, H * .80), ("%s  %s" % [g.key("light"), again()]) if not g.touch else "Tap to " + again(), 34, Color(GOLD, a * (.65 + .35 * sin(lt * 5))), 1, 9)
+	if record: T(brush, Vector2(W * .5, H * .22), "New best", 44, Color(GOLD, a), 1, 9)
+	if a > .5: _menu_btns(Vector2(W * .5 - menu_w * .5, H * .86))
+
+var menu_w := 500.0
+func again() -> String:
+	if g.gm != "story": return "try again"
+	return "rise again on the ice" if g.wave >= 10 else ("rise again in the village" if g.wave <= 0 else "rise again")
 
 func _win(W: float, H: float) -> void:
 	draw_rect(Rect2(Vector2.ZERO, size), Color(.03, .01, .05, .7))
